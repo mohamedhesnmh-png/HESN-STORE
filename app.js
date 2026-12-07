@@ -677,6 +677,7 @@ function persistDatabaseOnly() {
 function saveDatabase() {
     persistDatabaseOnly();
     syncApplication();
+    scheduleCloudPush();
     return saveQueue;
 }
 
@@ -3993,6 +3994,57 @@ function getSupabaseConfig() {
     return { url, key };
 }
 
+// Shared cloud sync: push local saves and poll for changes from other browsers.
+let cloudSyncInitialized = false;
+let cloudSyncApplyingRemote = false;
+let cloudSyncPushTimer = null;
+let cloudSyncPollTimer = null;
+let cloudLastUpdatedAt = null;
+let cloudSyncPushInFlight = false;
+
+async function pushCloudSnapshot({ silent = true } = {}) {
+    if (!cloudSyncInitialized || cloudSyncApplyingRemote || cloudSyncPushInFlight) return false;
+    const sb = getSupabaseConfig();
+    if (!sb.url || !sb.key) return false;
+    cloudSyncPushInFlight = true;
+    try {
+        const stamp = new Date().toISOString();
+        const resp = await fetch(`${sb.url}/rest/v1/store_state`, {
+            method: "POST",
+            headers: {
+                "apikey": sb.key,
+                "Authorization": `Bearer ${sb.key}`,
+                "Content-Type": "application/json",
+                "Prefer": "resolution=merge-duplicates,return=minimal"
+            },
+            body: JSON.stringify({ id: "main", data: db, updated_at: stamp })
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        cloudLastUpdatedAt = stamp;
+        if (!silent) setSbStatus(currentLanguage === "ar" ? "✓ تم تحديث بيانات المتجر على السحابة" : "✓ Store data synced to cloud");
+        return true;
+    } catch (err) {
+        console.warn("Automatic cloud push failed:", err);
+        if (!silent) setSbStatus(`${currentLanguage === "ar" ? "فشل الرفع:" : "Push failed:"} ${err.message}`, true);
+        return false;
+    } finally {
+        cloudSyncPushInFlight = false;
+    }
+}
+
+function scheduleCloudPush() {
+    if (!cloudSyncInitialized || cloudSyncApplyingRemote) return;
+    if (cloudSyncPushTimer) clearTimeout(cloudSyncPushTimer);
+    cloudSyncPushTimer = setTimeout(() => pushCloudSnapshot({ silent: true }), 700);
+}
+
+function startCloudPolling() {
+    if (cloudSyncPollTimer) clearInterval(cloudSyncPollTimer);
+    cloudSyncPollTimer = setInterval(() => {
+        if (document.visibilityState === "visible") pullCloudSnapshot({ silent: true });
+    }, 3000);
+}
+
 async function pullCloudSnapshot({ silent = false } = {}) {
     const sb = getSupabaseConfig();
     if (!sb.url || !sb.key) {
@@ -4002,7 +4054,7 @@ async function pullCloudSnapshot({ silent = false } = {}) {
         return false;
     }
     try {
-        const resp = await fetch(`${sb.url}/rest/v1/store_state?id=eq.main&select=data`, {
+        const resp = await fetch(`${sb.url}/rest/v1/store_state?id=eq.main&select=data,updated_at`, {
             headers: { "apikey": sb.key, "Authorization": `Bearer ${sb.key}` },
             cache: "no-store"
         });
@@ -4011,6 +4063,11 @@ async function pullCloudSnapshot({ silent = false } = {}) {
         if (!Array.isArray(rows) || !rows.length || !rows[0].data) {
             if (!silent) setSbStatus(currentLanguage === "ar" ? "لا توجد بيانات محفوظة على السحابة بعد" : "No cloud snapshot found yet.", true);
             return false;
+        }
+        const remoteUpdatedAt = rows[0].updated_at || null;
+        if (cloudSyncInitialized && remoteUpdatedAt && cloudLastUpdatedAt &&
+            Date.parse(remoteUpdatedAt) <= Date.parse(cloudLastUpdatedAt)) {
+            return true;
         }
         const cloudDb = rows[0].data;
         cloudDb.settings = { ...(cloudDb.settings || {}), supabase: sb };
@@ -4021,7 +4078,14 @@ async function pullCloudSnapshot({ silent = false } = {}) {
         if (!Array.isArray(db.coupons)) db.coupons = [];
         if (!db.settings || typeof db.settings !== "object") db.settings = {};
         (db.products || []).forEach(p => ensureProductVariantStock(p));
-        await saveDatabase();
+        cloudSyncApplyingRemote = true;
+        try {
+            await saveDatabase();
+        } finally {
+            cloudSyncApplyingRemote = false;
+        }
+        cloudLastUpdatedAt = remoteUpdatedAt || new Date().toISOString();
+        cloudSyncInitialized = true;
         if (!silent) setSbStatus(currentLanguage === "ar" ? "✓ تم سحب وتحديث البيانات من السحابة!" : "✓ Cloud data pulled and synced!");
         return true;
     } catch (err) {
@@ -4034,7 +4098,9 @@ async function pullCloudSnapshot({ silent = false } = {}) {
 async function autoPullCloudOnStartup() {
     const sb = getSupabaseConfig();
     if (!sb.url || !sb.key) return false;
-    return pullCloudSnapshot({ silent: true });
+    const loaded = await pullCloudSnapshot({ silent: true });
+    if (loaded) startCloudPolling();
+    return loaded;
 }
 
 // ---- Cloud Sync (Supabase REST) ----
