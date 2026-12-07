@@ -3978,6 +3978,65 @@ window.deleteCoupon = function(id) {
     saveDatabase();
 };
 
+// ---- Supabase bootstrap config for fresh browsers ----
+// Fill these with the project's Supabase URL and publishable/anon key.
+// NEVER use a service_role/secret key in browser code.
+const SUPABASE_BOOTSTRAP_CONFIG = {
+    url: "https://ojpucctkupqpmjchypkp.supabase.co",
+    key: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9qcHVjY3RrdXBxcG1qY2h5cGtwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2NzQ4NDcsImV4cCI6MjExMjI1MDg0N30.UugWJ-tgYpVj1cV00xPFCoLSUjk8yRLW4igEn1YnUUc"
+};
+
+function getSupabaseConfig() {
+    const saved = (db.settings && db.settings.supabase) || {};
+    const url = (saved.url || SUPABASE_BOOTSTRAP_CONFIG.url || "").trim().replace(/\/+$/, "");
+    const key = (saved.key || SUPABASE_BOOTSTRAP_CONFIG.key || "").trim();
+    return { url, key };
+}
+
+async function pullCloudSnapshot({ silent = false } = {}) {
+    const sb = getSupabaseConfig();
+    if (!sb.url || !sb.key) {
+        if (!silent) setSbStatus(currentLanguage === "ar"
+            ? "أدخل رابط Supabase ومفتاح Publishable/anon في إعدادات السحابة أو إعدادات الكود أولاً"
+            : "Set the Supabase URL and publishable/anon key in Cloud Settings or the code config first.", true);
+        return false;
+    }
+    try {
+        const resp = await fetch(`${sb.url}/rest/v1/store_state?id=eq.main&select=data`, {
+            headers: { "apikey": sb.key, "Authorization": `Bearer ${sb.key}` },
+            cache: "no-store"
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const rows = await resp.json();
+        if (!Array.isArray(rows) || !rows.length || !rows[0].data) {
+            if (!silent) setSbStatus(currentLanguage === "ar" ? "لا توجد بيانات محفوظة على السحابة بعد" : "No cloud snapshot found yet.", true);
+            return false;
+        }
+        const cloudDb = rows[0].data;
+        cloudDb.settings = { ...(cloudDb.settings || {}), supabase: sb };
+        db = cloudDb;
+        if (!Array.isArray(db.products)) db.products = [];
+        if (!Array.isArray(db.orders)) db.orders = [];
+        if (!Array.isArray(db.customers)) db.customers = [];
+        if (!Array.isArray(db.coupons)) db.coupons = [];
+        if (!db.settings || typeof db.settings !== "object") db.settings = {};
+        (db.products || []).forEach(p => ensureProductVariantStock(p));
+        await saveDatabase();
+        if (!silent) setSbStatus(currentLanguage === "ar" ? "✓ تم سحب وتحديث البيانات من السحابة!" : "✓ Cloud data pulled and synced!");
+        return true;
+    } catch (err) {
+        if (!silent) setSbStatus(`${currentLanguage === "ar" ? "فشل السحب:" : "Pull failed:"} ${err.message}`, true);
+        else console.warn("Automatic Supabase cloud pull failed:", err);
+        return false;
+    }
+}
+
+async function autoPullCloudOnStartup() {
+    const sb = getSupabaseConfig();
+    if (!sb.url || !sb.key) return false;
+    return pullCloudSnapshot({ silent: true });
+}
+
 // ---- Cloud Sync (Supabase REST) ----
 function setSbStatus(msg, isError = false) {
     const el = document.getElementById("sb-sync-status");
@@ -3986,51 +4045,11 @@ function setSbStatus(msg, isError = false) {
     el.textContent = msg;
 }
 
-function getSupabaseConfig() {
-    const sb = (db.settings && db.settings.supabase) || {};
-    const url = String(sb.url || "").trim().replace(/\/+$/, "");
-    const key = String(sb.key || "").trim();
-    if (!url || !key) throw new Error(currentLanguage === "ar" ? "أدخل رابط ومفتاح Supabase أولاً" : "Please enter Supabase URL & Key first.");
-    if (!/^https:\/\//i.test(url)) throw new Error(currentLanguage === "ar" ? "رابط Supabase يجب أن يبدأ بـ https://" : "Supabase URL must start with https://.");
-    return { url, key };
-}
-
-async function supabaseRequest(url, key, options = {}) {
-    const response = await fetch(url, {
-        ...options,
-        headers: {
-            "apikey": key,
-            "Authorization": `Bearer ${key}`,
-            ...(options.headers || {})
-        }
-    });
-    if (!response.ok) {
-        let detail = "";
-        try {
-            const body = await response.text();
-            if (body) {
-                try {
-                    const parsed = JSON.parse(body);
-                    detail = parsed.message || parsed.error_description || parsed.error || body;
-                    if (parsed.code) detail += ` (${parsed.code})`;
-                } catch (_) { detail = body; }
-            }
-        } catch (_) {}
-        const safeDetail = String(detail || response.statusText || "").slice(0, 350);
-        throw new Error(`HTTP ${response.status}${safeDetail ? ` — ${safeDetail}` : ""}`);
-    }
-    return response;
-}
-
 const saveSbBtn = document.getElementById("save-sb-settings-btn");
 if (saveSbBtn) {
     saveSbBtn.addEventListener("click", () => {
         const url = (document.getElementById("sb-url-input").value || "").trim().replace(/\/+$/, "");
         const key = (document.getElementById("sb-key-input").value || "").trim();
-        if (url && !/^https:\/\//i.test(url)) {
-            setSbStatus(currentLanguage === "ar" ? "الرابط يجب أن يبدأ بـ https://" : "The project URL must start with https://.", true);
-            return;
-        }
         db.settings = { ...db.settings, supabase: { url, key } };
         saveDatabase();
         setSbStatus(currentLanguage === "ar" ? "تم حفظ بيانات الاتصال بـ Supabase" : "Supabase credentials saved.");
@@ -4040,17 +4059,23 @@ if (saveSbBtn) {
 const sbPushBtn = document.getElementById("sb-push-btn");
 if (sbPushBtn) {
     sbPushBtn.addEventListener("click", async () => {
+        const sb = (db.settings && db.settings.supabase) || {};
+        if (!sb.url || !sb.key) {
+            setSbStatus(currentLanguage === "ar" ? "أدخل رابط ومفتاح Supabase أولاً" : "Please enter Supabase URL & Key first.", true);
+            return;
+        }
         try {
-            const sb = getSupabaseConfig();
-            const endpoint = `${sb.url}/rest/v1/store_state?on_conflict=id`;
-            await supabaseRequest(endpoint, sb.key, {
+            const resp = await fetch(`${sb.url}/rest/v1/store_state`, {
                 method: "POST",
                 headers: {
+                    "apikey": sb.key,
+                    "Authorization": `Bearer ${sb.key}`,
                     "Content-Type": "application/json",
-                    "Prefer": "resolution=merge-duplicates,return=minimal"
+                    "Prefer": "resolution=merge-duplicates"
                 },
                 body: JSON.stringify({ id: "main", data: db, updated_at: new Date().toISOString() })
             });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
             setSbStatus(currentLanguage === "ar" ? "✓ تم رفع بيانات المتجر للسحابة بنجاح!" : "✓ Store data pushed to cloud successfully!");
         } catch (err) {
             setSbStatus(`${currentLanguage === "ar" ? "فشل الرفع:" : "Push failed:"} ${err.message}`, true);
@@ -4061,24 +4086,7 @@ if (sbPushBtn) {
 const sbPullBtn = document.getElementById("sb-pull-btn");
 if (sbPullBtn) {
     sbPullBtn.addEventListener("click", async () => {
-        try {
-            const sb = getSupabaseConfig();
-            const endpoint = `${sb.url}/rest/v1/store_state?id=eq.main&select=data`;
-            const resp = await supabaseRequest(endpoint, sb.key, { method: "GET" });
-            const rows = await resp.json();
-            if (!Array.isArray(rows) || !rows.length || !rows[0].data) {
-                setSbStatus(currentLanguage === "ar" ? "لا توجد بيانات محفوظة على السحابة بعد" : "No cloud snapshot found yet.", true);
-                return;
-            }
-            const cloudDb = rows[0].data;
-            cloudDb.settings = { ...(cloudDb.settings || {}), supabase: sb };
-            db = cloudDb;
-            (db.products || []).forEach(p => ensureProductVariantStock(p));
-            saveDatabase();
-            setSbStatus(currentLanguage === "ar" ? "✓ تم سحب وتحديث البيانات من السحابة!" : "✓ Cloud data pulled and synced!");
-        } catch (err) {
-            setSbStatus(`${currentLanguage === "ar" ? "فشل السحب:" : "Pull failed:"} ${err.message}`, true);
-        }
+        await pullCloudSnapshot({ silent: false });
     });
 }
 
@@ -5504,6 +5512,9 @@ function translatePage(lang) {
 // 18. APPLICATION BOOTSTRAP
 window.addEventListener("DOMContentLoaded", async () => {
     await initDatabase();
+    // Load the shared store snapshot automatically on every fresh browser/device.
+    // Configure the public URL + publishable/anon key above for fresh browsers.
+    await autoPullCloudOnStartup();
     setupFiltersSidebar();
 
     // Security fix: ?admin opens the login modal instead of bypassing authentication
