@@ -658,6 +658,9 @@ function seedDatabase() {
 
 function persistDatabaseOnly() {
     const snapshot = JSON.parse(JSON.stringify(db));
+    // Every direct database persistence path also schedules cloud sync.
+    // The debounce coalesces repeated saves; remote-apply is guarded by cloudSyncApplyingRemote.
+    scheduleCloudPush();
     saveQueue = saveQueue.then(async () => {
         const savedInIdb = await writeDbToIndexedDB(snapshot);
         if (savedInIdb) {
