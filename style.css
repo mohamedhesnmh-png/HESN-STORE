@@ -2894,3 +2894,7 @@ input, select, textarea, button { max-width: 100%; }
     letter-spacing: .4px;
   }
 }
+
+/* Header brand is a homepage link */
+.logo-area { text-decoration: none; color: inherit; cursor: pointer; }
+.logo-area:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: 6px; }
