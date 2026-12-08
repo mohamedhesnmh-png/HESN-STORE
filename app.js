@@ -495,6 +495,9 @@ function getProductGradientPreset(productOrImage, customColorHex) {
     return GRADIENT_PRESETS[imageKey] || GRADIENT_PRESETS.indigo;
 }
 
+const DEFAULT_STORE_NAME = "HESN STORE";
+const DEFAULT_LOGO_IMAGE = "https://ojpucctkupqpmjchypkp.supabase.co/storage/v1/object/public/product-images/HESN%20Store%20Apparel%20Logo.png";
+
 // 2. STATE INITIALIZATION
 let db = {
     products: [],
@@ -502,7 +505,8 @@ let db = {
     customers: [],
     coupons: [],
     settings: {
-        storeName: "ELEGANCE",
+        storeName: DEFAULT_STORE_NAME,
+        logoImage: DEFAULT_LOGO_IMAGE,
         currency: "ج.م",
         taxRate: 0,
         whatsapp: "",
@@ -682,8 +686,10 @@ async function initDatabase() {
         if (!Array.isArray(db.customers)) db.customers = [...MOCK_CUSTOMERS];
         if (!Array.isArray(db.coupons)) db.coupons = [];
         if (!db.settings || typeof db.settings !== "object") {
-            db.settings = { storeName: "ELEGANCE", currency: "ج.م", taxRate: 0, strictPhone: true, whatsappVerify: true };
+            db.settings = { storeName: DEFAULT_STORE_NAME, logoImage: DEFAULT_LOGO_IMAGE, currency: "ج.م", taxRate: 0, strictPhone: true, whatsappVerify: true };
         }
+        if (!db.settings.storeName) db.settings.storeName = DEFAULT_STORE_NAME;
+        if (!db.settings.logoImage) db.settings.logoImage = DEFAULT_LOGO_IMAGE;
         // Respect saved currency (do NOT overwrite user's choice)
         if (!db.settings.currency) db.settings.currency = "ج.م";
         if (db.settings.strictPhone === undefined) db.settings.strictPhone = true;
@@ -706,7 +712,8 @@ function seedDatabase() {
         { id: "cp-1", code: "WELCOME10", type: "percent", value: 10, minOrder: 300, active: true }
     ];
     db.settings = {
-        storeName: "ELEGANCE",
+        storeName: DEFAULT_STORE_NAME,
+        logoImage: DEFAULT_LOGO_IMAGE,
         currency: "ج.م",
         taxRate: 0,
         whatsapp: "",
@@ -748,8 +755,8 @@ function saveDatabase() {
 
 // 4. MAIN SYNCHRONIZER
 function syncApplication() {
-    document.querySelectorAll(".logo-text").forEach(el => el.textContent = db.settings.storeName);
-    document.title = `${db.settings.storeName || "ELEGANCE"} - Fashion Store & POS`;
+    document.querySelectorAll(".logo-text").forEach(el => el.textContent = db.settings.storeName || DEFAULT_STORE_NAME);
+    document.title = `${db.settings.storeName || DEFAULT_STORE_NAME}`;
     const posTaxLbl = document.getElementById("pos-tax-label");
     if (posTaxLbl) posTaxLbl.textContent = `${db.settings.taxRate || 0}%`;
 
@@ -908,6 +915,7 @@ document.querySelectorAll(".admin-nav .nav-item[data-target]").forEach(item => {
 
 document.getElementById("theme-toggle").addEventListener("click", () => {
     document.body.classList.toggle("dark-theme");
+    applyStorefrontContent();
     showToast(currentLanguage === "ar" ? "تم تبديل المظهر" : "Theme Toggled");
 });
 
@@ -1879,7 +1887,7 @@ function formatWhatsAppNumber(raw) {
 
 function buildWhatsAppConfirmationUrl(order) {
     const storeWa = formatWhatsAppNumber(db.settings && db.settings.whatsapp);
-    const storeName = (db.settings && db.settings.storeName) || "ELEGANCE";
+    const storeName = (db.settings && db.settings.storeName) || DEFAULT_STORE_NAME;
     const isAr = currentLanguage === "ar";
     const lines = isAr ? [
         `مرحباً ${storeName}، أؤكد طلبي:`,
@@ -1909,7 +1917,7 @@ function buildWhatsAppConfirmationUrl(order) {
 function buildCustomerWhatsAppUrl(order) {
     const custWa = formatWhatsAppNumber(order && order.customer && order.customer.phone);
     if (!custWa) return "";
-    const storeName = (db.settings && db.settings.storeName) || "ELEGANCE";
+    const storeName = (db.settings && db.settings.storeName) || DEFAULT_STORE_NAME;
     const msg = currentLanguage === "ar"
         ? `مرحباً ${order.customer.name}، معك ${storeName} بخصوص طلبك #${order.id} (الحالة: ${getOrderStatusLabel(order.status)}).`
         : `Hello ${order.customer.name}, this is ${storeName} regarding your order #${order.id} (Status: ${getOrderStatusLabel(order.status)}).`;
@@ -3991,7 +3999,7 @@ window.deleteCustomer = function(custId) {
 
 // 17. SETTINGS, COUPONS, CLOUD SYNC (SUPABASE) & MAINTENANCE
 document.getElementById("save-shop-settings").addEventListener("click", async () => {
-    const storeName = document.getElementById("setting-store-name").value.trim() || "ELEGANCE";
+    const storeName = document.getElementById("setting-store-name").value.trim() || DEFAULT_STORE_NAME;
     const currency = document.getElementById("setting-currency").value.trim() || "ج.م";
     const taxRate = Math.max(0, parseFloat(document.getElementById("setting-tax-rate").value) || 0);
     const whatsapp = formatWhatsAppNumber(document.getElementById("setting-whatsapp")?.value || "");
@@ -4267,7 +4275,7 @@ function applyHeroBackground() {
 function fillSettingsInputs() {
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
     const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = v; };
-    set("setting-store-name", db.settings.storeName || "ELEGANCE");
+    set("setting-store-name", db.settings.storeName || DEFAULT_STORE_NAME);
     set("setting-currency", db.settings.currency || "ج.م");
     set("setting-tax-rate", db.settings.taxRate !== undefined ? db.settings.taxRate : 0);
     set("setting-whatsapp", db.settings.whatsapp || "");
@@ -4298,7 +4306,7 @@ const STOREFRONT_FIELD_MAP = [
 
 function getDefaultStorefrontText(i18nKey, storeName) {
     if (i18nKey === "copyright") {
-        const brand = (storeName || "ELEGANCE").trim();
+        const brand = (storeName || DEFAULT_STORE_NAME).trim();
         return currentLanguage === "ar" ? `© 2026 ${brand}. جميع الحقوق محفوظة.` : `© 2026 ${brand}. All rights reserved.`;
     }
     return (TRANSLATIONS[currentLanguage] && TRANSLATIONS[currentLanguage][i18nKey]) || "";
@@ -4327,7 +4335,7 @@ function compressLogoFile(file, maxSize, cb) {
 }
 
 function applyStoreLogo() {
-    const logoSrc = (db.settings && db.settings.logoImage) || "";
+    const logoSrc = (db.settings && db.settings.logoImage) || DEFAULT_LOGO_IMAGE;
     const logoSize = Math.min(60, Math.max(20, parseInt(db.settings && db.settings.logoSize, 10) || 32));
     const imgEl = document.getElementById("header-logo-img");
     const svgEl = document.getElementById("header-logo-default-icon");
@@ -4363,11 +4371,14 @@ let storefrontColorDraft = {};
 function applyElementTextColor(el, color, isLogoText) {
     if (!el) return;
     if (isLogoText) {
-        if (color) {
+        const isDark = document.body.classList.contains("dark-theme");
+        const isBlack = color && (color.trim().toLowerCase() === "#000000" || color.trim().toLowerCase() === "#000");
+        const effectiveColor = (isDark && isBlack) ? "" : color;
+        if (effectiveColor) {
             el.style.background = "none";
             el.style.webkitBackgroundClip = "initial";
-            el.style.webkitTextFillColor = color;
-            el.style.color = color;
+            el.style.webkitTextFillColor = effectiveColor;
+            el.style.color = effectiveColor;
         } else {
             el.style.background = "";
             el.style.webkitBackgroundClip = "";
@@ -4383,7 +4394,7 @@ function applyStorefrontContent() {
     applyStoreLogo();
     const sf = db.settings.storefront || {};
     const colors = db.settings.storefrontColors || {};
-    const storeName = db.settings.storeName || "ELEGANCE";
+    const storeName = db.settings.storeName || DEFAULT_STORE_NAME;
     STOREFRONT_FIELD_MAP.forEach(({ key, i18nKey, selector }) => {
         const el = document.querySelector(selector);
         if (!el) return;
@@ -4398,7 +4409,7 @@ function applyStorefrontContent() {
 function updateStorefrontPreview() {
     const val = (id, fallback) => { const el = document.getElementById(id); return el ? el.value : fallback; };
     const setText = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
-    setText("sf-preview-logo", val("sf-store-name", db.settings.storeName || "ELEGANCE").trim() || "ELEGANCE");
+    setText("sf-preview-logo", val("sf-store-name", db.settings.storeName || DEFAULT_STORE_NAME).trim() || DEFAULT_STORE_NAME);
     setText("sf-preview-subtitle", val("sf-hero-subtitle", ""));
     setText("sf-preview-title-text", val("sf-hero-title", ""));
     setText("sf-preview-desc", val("sf-hero-desc", ""));
@@ -4438,7 +4449,7 @@ function updateStorefrontPreview() {
 }
 
 function fillStorefrontInputs() {
-    const storeName = db.settings.storeName || "ELEGANCE";
+    const storeName = db.settings.storeName || DEFAULT_STORE_NAME;
     const sf = db.settings.storefront || {};
     const savedColors = db.settings.storefrontColors || {};
     storefrontColorDraft = {};
@@ -4527,8 +4538,8 @@ if (sfLogoRemoveEl) {
 const saveStorefrontBtn = document.getElementById("save-storefront-settings");
 if (saveStorefrontBtn) {
     saveStorefrontBtn.addEventListener("click", () => {
-        const prevStoreName = db.settings.storeName || "ELEGANCE";
-        const storeName = document.getElementById("sf-store-name").value.trim() || "ELEGANCE";
+        const prevStoreName = db.settings.storeName || DEFAULT_STORE_NAME;
+        const storeName = document.getElementById("sf-store-name").value.trim() || DEFAULT_STORE_NAME;
         const storefront = {};
         STOREFRONT_FIELD_MAP.forEach(({ key, inputId, i18nKey }) => {
             const raw = document.getElementById(inputId).value.trim();
@@ -4749,11 +4760,11 @@ function getReceiptConfig() {
 }
 
 function getReceiptDefaultText(i18nKey, key) {
-    if (key === "storeName") return db.settings.storeName || "ELEGANCE";
+    if (key === "storeName") return db.settings.storeName || DEFAULT_STORE_NAME;
     if (key === "phone") return "Tel: +20 2 555-0199";
     if (key === "cashierName") return "Store Admin";
     if (key === "thanksMessage") {
-        const brand = (db.settings.storeName || "ELEGANCE").trim();
+        const brand = (db.settings.storeName || DEFAULT_STORE_NAME).trim();
         return currentLanguage === "ar" ? `شكرًا لتسوقكم من ${brand}!` : `Thank you for shopping at ${brand}!`;
     }
     if (key === "taxLabel") {
@@ -4812,7 +4823,7 @@ function updateReceiptPreview() {
         if (chk("rc-show-logo") && db.settings.logoImage) { prevLogo.src = db.settings.logoImage; prevLogo.style.display = "block"; }
         else { prevLogo.src = ""; prevLogo.style.display = "none"; }
     }
-    setText("rc-preview-store-name", val("rc-store-name") || db.settings.storeName || "ELEGANCE");
+    setText("rc-preview-store-name", val("rc-store-name") || db.settings.storeName || DEFAULT_STORE_NAME);
     setText("rc-preview-subtitle", val("rc-subtitle")); setShow("rc-preview-subtitle", Boolean(val("rc-subtitle").trim()));
     setText("rc-preview-address", val("rc-address")); setShow("rc-preview-address", Boolean(val("rc-address").trim()));
     setText("rc-preview-phone", val("rc-phone")); setShow("rc-preview-phone", Boolean(val("rc-phone").trim()));
@@ -4922,7 +4933,7 @@ document.getElementById("db-export-btn").addEventListener("click", () => {
     const url = URL.createObjectURL(blob);
     const dlAnchorElem = document.createElement("a");
     dlAnchorElem.setAttribute("href", url);
-    dlAnchorElem.setAttribute("download", `elegance_db_${Date.now()}.json`);
+    dlAnchorElem.setAttribute("download", `hesn_store_db_${Date.now()}.json`);
     dlAnchorElem.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast(currentLanguage === "ar" ? "تم تنزيل النسخة الاحتياطية" : "Database backup file downloaded.");
@@ -4962,8 +4973,8 @@ const TRANSLATIONS = {
         track_order_btn: "Track Order",
         search_placeholder: "Search for clothing, styles...",
         hero_subtitle: "NEW ARRIVALS 2026",
-        hero_title: "Step Into Elegance",
-        hero_desc: "Discover our premium custom tailored fabrics and designs tailored for your modern lifestyle.",
+        hero_title: "Feel the Power. Drive the Style.",
+        hero_desc: "Explore our high-quality automotive products and unique designs, made to match your style and make every drive better.",
         hero_cta: "Shop Collection",
         browse_categories: "Browse Categories",
         filter_toggle_btn: "Filters",
@@ -4978,7 +4989,7 @@ const TRANSLATIONS = {
         filter_colors: "Colors",
         filter_price: "Price Range",
         showing_products: "Showing products",
-        copyright: "© 2026 ELEGANCE. All rights reserved.",
+        copyright: "© 2026 HESN. All rights reserved.",
         staff_portal: "Staff Portal",
         admin_panel_title: "Admin Dashboard",
         admin_panel_sub: "Store Owner",
@@ -5236,7 +5247,7 @@ const TRANSLATIONS = {
         receipt_tax: "Sales Tax",
         receipt_delivery: "Delivery Fee",
         receipt_total_amount: "TOTAL AMOUNT",
-        receipt_thanks: "Thank you for shopping at ELEGANCE!",
+        receipt_thanks: "Thank you for shopping at HESN STORE!",
         receipt_exchange_policy: "Returns & Exchanges within 14 days with original receipt.",
         close_btn: "Close",
         print_receipt: "Print Receipt",
@@ -5300,8 +5311,8 @@ const TRANSLATIONS = {
         track_order_btn: "تتبع طلبك",
         search_placeholder: "ابحث عن الملابس، الموديلات...",
         hero_subtitle: "وصل حديثاً 2026",
-        hero_title: "خطوة نحو الأناقة",
-        hero_desc: "اكتشف أقمشتنا وتصاميمنا الفاخرة المصممة خصيصاً لتناسب أسلوب حياتك العصري.",
+        hero_title: "Feel the Power. Drive the Style.",
+        hero_desc: "اكتشف منتجاتنا عالية الجودة وتصاميمنا الفريدة المصممة لتناسب أسلوبك.",
         hero_cta: "تسوق المجموعة",
         browse_categories: "تصفح الأقسام",
         filter_toggle_btn: "فلاتر البحث",
@@ -5326,7 +5337,7 @@ const TRANSLATIONS = {
         filter_colors: "الألوان",
         filter_price: "نطاق السعر",
         showing_products: "عرض المنتجات",
-        copyright: "© 2026 إيليجانس. جميع الحقوق محفوظة.",
+        copyright: "© 2026 HESN. جميع الحقوق محفوظة.",
         staff_portal: "بوابة الموظفين",
         admin_panel_title: "لوحة التحكم",
         admin_panel_sub: "مالك المحل",
@@ -5584,7 +5595,7 @@ const TRANSLATIONS = {
         receipt_tax: "ضريبة المبيعات",
         receipt_delivery: "تكلفة التوصيل",
         receipt_total_amount: "المبلغ الإجمالي الكلي",
-        receipt_thanks: "شكرًا لتسوقكم من إيليجانس!",
+        receipt_thanks: "شكرًا لتسوقكم من HESN STORE!",
         receipt_exchange_policy: "الاسترجاع والاستبدال خلال 14 يومًا بوجود الفاتورة الأصلية.",
         close_btn: "إغلاق",
         print_receipt: "طباعة الفاتورة",
