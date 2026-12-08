@@ -1990,7 +1990,7 @@ function buildWhatsAppConfirmationUrl(order) {
         `Total: ${formatPrice(order.total)}`
     ];
     const encoded = encodeURIComponent(lines.join("\n"));
-    return storeWa ? `https://wa.me/${storeWa}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+    return storeWa ? `https://api.whatsapp.com/send?phone=${storeWa}&text=${encoded}` : `https://api.whatsapp.com/send?text=${encoded}`;
 }
 
 function buildCustomerWhatsAppUrl(order) {
@@ -2000,7 +2000,7 @@ function buildCustomerWhatsAppUrl(order) {
     const cfg = getWhatsAppMessagesConfig();
     const template = (cfg[normStatus] && cfg[normStatus].trim()) || getDefaultWhatsAppMessage(normStatus);
     const msg = formatWhatsAppTemplate(template, order);
-    return `https://wa.me/${custWa}?text=${encodeURIComponent(msg)}`;
+    return `https://api.whatsapp.com/send?phone=${custWa}&text=${encodeURIComponent(msg)}`;
 }
 
 document.getElementById("checkout-shipping-form").addEventListener("submit", (e) => {
@@ -2202,7 +2202,7 @@ if (trackForm) {
                         <div style="font-weight:700; color:var(--primary); font-size:0.92rem;">${isAr ? "الإجمالي:" : "Total:"} ${formatPrice(o.total)}</div>
                         ${o.paymentMethod ? `<span style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(translatePaymentMethod(o.paymentMethod))}</span>` : ""}
                     </div>
-                    ${normStatus !== "Cancelled" ? `<a class="btn btn-primary btn-block" href="${buildWhatsAppConfirmationUrl(o)}" target="_blank" rel="noopener" style="background:#25D366; box-shadow:none; text-decoration:none; margin-top:0.65rem;">
+                    ${normStatus !== "Cancelled" && !o.phoneVerified && normStatus === "Pending" ? `<a class="btn btn-primary btn-block" href="${buildWhatsAppConfirmationUrl(o)}" target="_blank" rel="noopener" style="background:#25D366; box-shadow:none; text-decoration:none; margin-top:0.65rem;">
                         ${isAr ? "إعادة تأكيد الطلب عبر واتساب" : "Confirm Order Again via WhatsApp"}
                     </a>` : ""}
                 </div>
@@ -4458,6 +4458,8 @@ function compressLogoFile(file, maxSize, cb) {
 
 function applyStoreLogo() {
     const logoSrc = (db.settings && db.settings.logoImage) || DEFAULT_LOGO_IMAGE;
+    const faviconEl = document.getElementById("site-favicon");
+    if (faviconEl && logoSrc) faviconEl.href = logoSrc;
     const logoSize = Math.min(60, Math.max(20, parseInt(db.settings && db.settings.logoSize, 10) || 32));
     const imgEl = document.getElementById("header-logo-img");
     const svgEl = document.getElementById("header-logo-default-icon");
