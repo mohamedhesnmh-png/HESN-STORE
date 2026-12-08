@@ -156,7 +156,8 @@
         <footer class="store-footer">
             <div class="footer-container">
                 <p data-i18n="copyright">&copy; 2026 HESN. All rights reserved.</p>
-                <div style="display:flex; gap:1.25rem; align-items:center;">
+                <div style="display:flex; gap:1.25rem; align-items:center; flex-wrap:wrap;">
+                    <a href="#" id="footer-store-email" class="admin-link" style="display:none;"></a>
                     <a href="#" id="footer-track-order-link" class="admin-link" data-i18n="track_order_btn">Track Order</a>
                     <a href="#" id="admin-login-trigger" class="admin-link" data-i18n="staff_portal">Staff Portal</a>
                 </div>
@@ -1119,6 +1120,10 @@
                                 <div class="form-group col" style="min-width:180px;">
                                     <label for="setting-whatsapp" data-i18n="setting_whatsapp">Store WhatsApp (Order Verification)</label>
                                     <input type="tel" id="setting-whatsapp" placeholder="e.g. 201012345678">
+                                </div>
+                                <div class="form-group col" style="min-width:180px;">
+                                    <label for="setting-store-email" data-i18n="setting_store_email">Store Email (Displayed in Footer)</label>
+                                    <input type="email" id="setting-store-email" placeholder="e.g. info@store.com">
                                 </div>
                                 <div class="form-group col" style="min-width:180px;">
                                     <label for="setting-new-passcode" data-i18n="setting_new_passcode">New Admin Passcode (Optional)</label>

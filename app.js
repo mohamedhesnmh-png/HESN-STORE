@@ -4037,6 +4037,7 @@ document.getElementById("save-shop-settings").addEventListener("click", async ()
     const currency = document.getElementById("setting-currency").value.trim() || "ج.م";
     const taxRate = Math.max(0, parseFloat(document.getElementById("setting-tax-rate").value) || 0);
     const whatsapp = formatWhatsAppNumber(document.getElementById("setting-whatsapp")?.value || "");
+    const storeEmail = (document.getElementById("setting-store-email")?.value || "").trim();
     const strictPhone = Boolean(document.getElementById("setting-strict-phone")?.checked);
     const whatsappVerify = Boolean(document.getElementById("setting-whatsapp-verify")?.checked);
     const otpWebhook = (document.getElementById("setting-otp-webhook")?.value || "").trim();
@@ -4048,7 +4049,7 @@ document.getElementById("save-shop-settings").addEventListener("click", async ()
         document.getElementById("setting-new-passcode").value = "";
     }
 
-    db.settings = { ...db.settings, storeName, currency, taxRate, whatsapp, strictPhone, whatsappVerify, otpWebhook, adminPassHash };
+    db.settings = { ...db.settings, storeName, currency, taxRate, whatsapp, storeEmail, strictPhone, whatsappVerify, otpWebhook, adminPassHash };
     saveDatabase();
     showToast(currentLanguage === "ar" ? "تم حفظ إعدادات المحل بنجاح!" : "Store configurations saved.");
 });
@@ -4313,6 +4314,7 @@ function fillSettingsInputs() {
     set("setting-currency", db.settings.currency || "ج.م");
     set("setting-tax-rate", db.settings.taxRate !== undefined ? db.settings.taxRate : 0);
     set("setting-whatsapp", db.settings.whatsapp || "");
+    set("setting-store-email", db.settings.storeEmail || "");
     set("setting-otp-webhook", db.settings.otpWebhook || "");
     setChk("setting-strict-phone", db.settings.strictPhone !== false);
     setChk("setting-whatsapp-verify", db.settings.whatsappVerify !== false);
@@ -4438,6 +4440,19 @@ function applyStorefrontContent() {
     STOREFRONT_COLOR_MAP.forEach(({ key, selector, isLogoText }) => {
         document.querySelectorAll(selector).forEach(el => applyElementTextColor(el, colors[key] || "", isLogoText));
     });
+    const footerEmailEl = document.getElementById("footer-store-email");
+    if (footerEmailEl) {
+        const email = (db.settings && db.settings.storeEmail ? db.settings.storeEmail : "").trim();
+        if (email) {
+            footerEmailEl.href = `mailto:${email}`;
+            footerEmailEl.textContent = `✉️ ${email}`;
+            footerEmailEl.style.display = "inline-flex";
+        } else {
+            footerEmailEl.href = "#";
+            footerEmailEl.textContent = "";
+            footerEmailEl.style.display = "none";
+        }
+    }
 }
 
 function updateStorefrontPreview() {
@@ -5312,6 +5327,7 @@ const TRANSLATIONS = {
         setting_currency: "Currency Symbol",
         setting_tax_rate: "Sales Tax Rate (%)",
         setting_whatsapp: "Store WhatsApp (Order Verification)",
+        setting_store_email: "Store Email (Displayed in Footer)",
         setting_new_passcode: "New Admin Passcode (Optional)",
         setting_strict_phone: "Verify Real Egyptian Mobile Number",
         setting_whatsapp_verify: "Show WhatsApp Ownership Confirmation",
@@ -5682,6 +5698,7 @@ const TRANSLATIONS = {
         setting_currency: "رمز العملة",
         setting_tax_rate: "نسبة ضريبة المبيعات (%)",
         setting_whatsapp: "رقم واتساب المحل (لتأكيد الطلبات)",
+        setting_store_email: "البريد الإلكتروني للمتجر (يظهر أسفل الصفحة)",
         setting_new_passcode: "تغيير الرمز السري للإدارة (اختياري)",
         setting_strict_phone: "التأكد من أن رقم الموبايل مصري حقيقي",
         setting_whatsapp_verify: "إظهار تأكيد ملكية الرقم عبر واتساب بعد الطلب",
