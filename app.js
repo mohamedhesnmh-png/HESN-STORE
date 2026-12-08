@@ -2084,6 +2084,9 @@ if (trackForm) {
                     ${stepsHtml}
                     <div style="font-size:0.82rem; color:var(--text-secondary); margin-bottom:0.35rem;">${itemsList}</div>
                     <div style="font-weight:700; color:var(--primary); font-size:0.92rem;">${isAr ? "الإجمالي:" : "Total:"} ${formatPrice(o.total)}</div>
+                    ${normStatus !== "Cancelled" ? `<a class="btn btn-primary btn-block" href="${buildWhatsAppConfirmationUrl(o)}" target="_blank" rel="noopener" style="background:#25D366; box-shadow:none; text-decoration:none; margin-top:0.65rem;">
+                        ${isAr ? "إعادة تأكيد الطلب عبر واتساب" : "Confirm Order Again via WhatsApp"}
+                    </a>` : ""}
                 </div>
             `;
         }).join("");
