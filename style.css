@@ -2877,3 +2877,20 @@ input, select, textarea, button { max-width: 100%; }
   .header-actions { gap: 3px; }
   .header-actions .portal-btn { padding-inline: .32rem !important; font-size: .61rem !important; }
 }
+
+/* Requested cart placement and label */
+@media (max-width: 600px) {
+  #cart-toggle-btn {
+    right: max(12px, env(safe-area-inset-right)) !important;
+    left: auto !important;
+  }
+  body.rtl #cart-toggle-btn {
+    right: max(12px, env(safe-area-inset-right)) !important;
+    left: auto !important;
+  }
+  #cart-toggle-btn::after {
+    content: "CART" !important;
+    text-transform: uppercase;
+    letter-spacing: .4px;
+  }
+}
