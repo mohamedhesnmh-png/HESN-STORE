@@ -145,6 +145,37 @@ function escapeHtml(str) {
     ));
 }
 
+function sanitizeHttpUrl(raw, { requireHttps = false } = {}) {
+    const val = String(raw || "").trim();
+    if (!val) return "";
+    try {
+        const parsed = new URL(val, window.location.href);
+        if (parsed.protocol === "https:") return parsed.href;
+        if (parsed.protocol === "http:") {
+            if (!requireHttps || parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") {
+                return parsed.href;
+            }
+        }
+        return "";
+    } catch (e) {
+        return "";
+    }
+}
+
+function sanitizeImageUrl(raw) {
+    const val = String(raw || "").trim();
+    if (!val) return "";
+    if (/[\s"'()<>\\]/.test(val.replace(/^data:image\/[a-z0-9.+-]+;base64,/i, ""))) {
+        // Strip/block CSS & attribute breakout characters in non-base64 URLs
+        if (!/^https?:\/\//i.test(val) && !/^blob:/i.test(val)) return "";
+    }
+    if (/^data:image\/(png|jpeg|jpg|webp|gif|avif|svg\+xml);base64,[a-z0-9+/=\s]+$/i.test(val)) {
+        return val;
+    }
+    if (/^blob:/i.test(val)) return val;
+    return sanitizeHttpUrl(val);
+}
+
 function getCustomColorsMap() {
     return (db.settings && db.settings.customColors && typeof db.settings.customColors === "object")
         ? db.settings.customColors
@@ -270,11 +301,20 @@ async function hashPasscode(text) {
     return "fnv_" + (h >>> 0).toString(16);
 }
 
+const WEAK_PASSCODES = new Set(["1234", "12345", "123456", "12345678", "admin", "password", "0000", "000000", "111111", "qwerty"]);
+
+function isWeakPasscode(pass) {
+    const p = String(pass || "").trim();
+    return p.length < 6 || WEAK_PASSCODES.has(p.toLowerCase());
+}
+
+function hasAdminPasscode() {
+    return Boolean(db.settings && db.settings.adminPassHash);
+}
+
 async function verifyAdminPasscode(input) {
     const savedHash = db.settings && db.settings.adminPassHash;
-    if (!savedHash) {
-        return input === "1234" || input === "admin";
-    }
+    if (!savedHash) return false;
     const candidateHash = await hashPasscode(input);
     return candidateHash === savedHash;
 }
@@ -870,9 +910,55 @@ function switchToPortal(portalName) {
     syncApplication();
 }
 
+const ADMIN_IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
+const ADMIN_LOCK_STORAGE_KEY = "hesn_admin_lock_state";
+let adminIdleTimer = null;
+
+function resetAdminIdleTimer() {
+    if (adminIdleTimer) clearTimeout(adminIdleTimer);
+    if (currentPortal !== "admin") return;
+    adminIdleTimer = setTimeout(() => {
+        if (currentPortal === "admin") {
+            switchToPortal("customer");
+            showToast(currentLanguage === "ar"
+                ? "تم تسجيل الخروج تلقائياً لعدم النشاط لحماية الحساب"
+                : "Admin session locked due to inactivity.", "danger");
+        }
+    }, ADMIN_IDLE_TIMEOUT_MS);
+}
+
+["click", "keydown", "touchstart"].forEach(evt => {
+    document.addEventListener(evt, () => {
+        if (currentPortal === "admin") resetAdminIdleTimer();
+    }, { passive: true });
+});
+
+function getAdminLockState() {
+    try {
+        const raw = localStorage.getItem(ADMIN_LOCK_STORAGE_KEY);
+        return raw ? JSON.parse(raw) : { fails: 0, lockUntil: 0 };
+    } catch (e) {
+        return { fails: 0, lockUntil: 0 };
+    }
+}
+
+function setAdminLockState(state) {
+    try { localStorage.setItem(ADMIN_LOCK_STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+}
+
 function openAdminLoginModal() {
     document.getElementById("admin-login-modal").classList.add("active");
     const input = document.getElementById("admin-password");
+    const label = document.querySelector('label[for="admin-password"]');
+    if (label) {
+        if (!hasAdminPasscode()) {
+            label.textContent = currentLanguage === "ar"
+                ? "أنشئ رمز مرور قوي للأدمن (6 أحرف على الأقل)"
+                : "Create Strong Admin Passcode (min 6 chars)";
+        } else {
+            label.textContent = currentLanguage === "ar" ? "أدخل رمز مرور المتجر" : "Enter Store Passcode";
+        }
+    }
     input.value = "";
     setTimeout(() => input.focus(), 50);
 }
@@ -884,19 +970,54 @@ document.getElementById("admin-login-trigger").addEventListener("click", (e) => 
 
 document.getElementById("admin-login-form").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const now = Date.now();
+    const lockState = getAdminLockState();
+    if (lockState.lockUntil && now < lockState.lockUntil) {
+        const secs = Math.ceil((lockState.lockUntil - now) / 1000);
+        showToast(currentLanguage === "ar"
+            ? `تم حظر المحاولات مؤقتاً. انتظر ${secs} ثانية.`
+            : `Too many failed attempts. Try again in ${secs}s.`, "danger");
+        return;
+    }
+
     const pwd = document.getElementById("admin-password").value;
-    const ok = await verifyAdminPasscode(pwd);
-    if (ok) {
+    if (!hasAdminPasscode()) {
+        if (isWeakPasscode(pwd)) {
+            showToast(currentLanguage === "ar"
+                ? "الرمز ضعيف! استخدم 6 أحرف/أرقام على الأقل وتجنب الرموز الشائعة."
+                : "Passcode too weak! Use at least 6 characters and avoid common codes.", "danger");
+            return;
+        }
+        db.settings = { ...(db.settings || {}), adminPassHash: await hashPasscode(pwd) };
+        saveDatabase();
+        setAdminLockState({ fails: 0, lockUntil: 0 });
         document.getElementById("admin-login-modal").classList.remove("active");
         switchToPortal("admin");
+        resetAdminIdleTimer();
+        showToast(currentLanguage === "ar" ? "تم تعيين رمز المرور وتسجيل الدخول!" : "Passcode set & Access Granted!");
+        return;
+    }
+
+    const ok = await verifyAdminPasscode(pwd);
+    if (ok) {
+        setAdminLockState({ fails: 0, lockUntil: 0 });
+        document.getElementById("admin-login-modal").classList.remove("active");
+        switchToPortal("admin");
+        resetAdminIdleTimer();
         showToast(currentLanguage === "ar" ? "تم تسجيل الدخول بنجاح!" : "Access Granted. Welcome back!");
     } else {
-        showToast(currentLanguage === "ar" ? "الرمز السري غير صحيح" : "Incorrect passcode. Access Denied.", "danger");
+        const fails = (lockState.fails || 0) + 1;
+        const lockMs = fails >= 8 ? 5 * 60 * 1000 : (fails >= 5 ? 60 * 1000 : 0);
+        setAdminLockState({ fails, lockUntil: lockMs ? now + lockMs : 0 });
+        showToast(currentLanguage === "ar"
+            ? (lockMs ? "الرمز غير صحيح — تم القفل مؤقتاً للحماية" : "الرمز السري غير صحيح")
+            : (lockMs ? "Incorrect passcode — temporarily locked." : "Incorrect passcode. Access Denied."), "danger");
     }
 });
 
 document.getElementById("admin-logout-btn").addEventListener("click", (e) => {
     e.preventDefault();
+    if (adminIdleTimer) clearTimeout(adminIdleTimer);
     switchToPortal("customer");
     showToast(currentLanguage === "ar" ? "تم الخروج من لوحة التحكم" : "Logged out of Admin Portal.");
 });
@@ -2083,8 +2204,8 @@ document.getElementById("checkout-shipping-form").addEventListener("submit", (e)
     appliedCheckoutCoupon = null;
     saveDatabase();
 
-    // Optional external OTP webhook trigger
-    const webhookUrl = (db.settings.otpWebhook || "").trim();
+    // Optional external OTP webhook trigger (HTTPS only)
+    const webhookUrl = sanitizeHttpUrl(db.settings.otpWebhook || "", { requireHttps: true });
     if (webhookUrl && phoneRes.valid) {
         fetch(webhookUrl, {
             method: "POST",
@@ -2098,7 +2219,7 @@ document.getElementById("checkout-shipping-form").addEventListener("submit", (e)
     updateCheckoutPaymentUI();
 
     // Show Order Confirmation & WhatsApp Ownership Verification modal
-    const payUrl = getPaymentRedirectUrl(paymentMethod, cfg);
+    const payUrl = sanitizeHttpUrl(getPaymentRedirectUrl(paymentMethod, cfg));
     const payLinkBtn = document.getElementById("oc-payment-link-btn");
     if (payLinkBtn) {
         if (payUrl) {
@@ -2134,7 +2255,7 @@ document.getElementById("checkout-shipping-form").addEventListener("submit", (e)
     }
 
     if (payUrl && cfg.payAutoRedirect) {
-        window.open(payUrl, "_blank", "noopener");
+        window.open(payUrl, "_blank", "noopener,noreferrer");
     }
 });
 
@@ -4126,11 +4247,22 @@ document.getElementById("save-shop-settings").addEventListener("click", async ()
     const storeEmail = (document.getElementById("setting-store-email")?.value || "").trim();
     const strictPhone = Boolean(document.getElementById("setting-strict-phone")?.checked);
     const whatsappVerify = Boolean(document.getElementById("setting-whatsapp-verify")?.checked);
-    const otpWebhook = (document.getElementById("setting-otp-webhook")?.value || "").trim();
+    const rawOtpWebhook = (document.getElementById("setting-otp-webhook")?.value || "").trim();
+    const otpWebhook = rawOtpWebhook ? sanitizeHttpUrl(rawOtpWebhook, { requireHttps: true }) : "";
+    if (rawOtpWebhook && !otpWebhook) {
+        showToast(currentLanguage === "ar" ? "رابط Webhook غير صالح — يجب أن يبدأ بـ https://" : "Invalid Webhook URL — must use https://", "danger");
+        return;
+    }
     const newPass = (document.getElementById("setting-new-passcode")?.value || "").trim();
 
     let adminPassHash = db.settings.adminPassHash || "";
     if (newPass) {
+        if (isWeakPasscode(newPass)) {
+            showToast(currentLanguage === "ar"
+                ? "الرمز الجديد ضعيف! يجب أن يكون 6 أحرف على الأقل وغير شائع."
+                : "New passcode is too weak! Use at least 6 non-trivial characters.", "danger");
+            return;
+        }
         adminPassHash = await hashPasscode(newPass);
         document.getElementById("setting-new-passcode").value = "";
     }
@@ -4380,7 +4512,8 @@ if (sbPullBtn) {
 // ---- Homepage banner (hero) image ----
 function heroBgCss(src) {
     const fallback = "linear-gradient(to right, #111827, #1f2937)";
-    return src ? `url("${src.replace(/"/g, "%22")}"), ${fallback}` : fallback;
+    const safeSrc = sanitizeImageUrl(src);
+    return safeSrc ? `url("${safeSrc.replace(/"/g, "%22")}"), ${fallback}` : fallback;
 }
 
 function applyHeroBackground() {
@@ -4457,7 +4590,8 @@ function compressLogoFile(file, maxSize, cb) {
 }
 
 function applyStoreLogo() {
-    const logoSrc = (db.settings && db.settings.logoImage) || DEFAULT_LOGO_IMAGE;
+    const rawLogo = (db.settings && db.settings.logoImage) || DEFAULT_LOGO_IMAGE;
+    const logoSrc = sanitizeImageUrl(rawLogo) || DEFAULT_LOGO_IMAGE;
     const faviconEl = document.getElementById("site-favicon");
     if (faviconEl && logoSrc) faviconEl.href = logoSrc;
     const logoSize = Math.min(60, Math.max(20, parseInt(db.settings && db.settings.logoSize, 10) || 32));

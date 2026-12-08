@@ -3,6 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' https: data: blob:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self';">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <meta http-equiv="X-Content-Type-Options" content="nosniff">
     <title>HESN STORE</title>
     <link id="site-favicon" rel="icon" type="image/png" href="https://ojpucctkupqpmjchypkp.supabase.co/storage/v1/object/public/product-images/HESN%20Store%20Apparel%20Logo.png">
     <link rel="apple-touch-icon" href="https://ojpucctkupqpmjchypkp.supabase.co/storage/v1/object/public/product-images/HESN%20Store%20Apparel%20Logo.png">
@@ -1199,7 +1202,7 @@
                                 </div>
                                 <div class="form-group col" style="min-width:180px;">
                                     <label for="setting-new-passcode" data-i18n="setting_new_passcode">New Admin Passcode (Optional)</label>
-                                    <input type="password" id="setting-new-passcode" placeholder="Leave blank to keep current">
+                                    <input type="password" id="setting-new-passcode" minlength="6" autocomplete="new-password" placeholder="Leave blank to keep current">
                                 </div>
                             </div>
                             <div class="form-checkbox-group" style="margin-bottom:1rem;">
@@ -1854,7 +1857,7 @@ alter table store_state disable row level security;</pre>
             <form id="admin-login-form">
                 <div class="form-group">
                     <label for="admin-password" data-i18n="enter_passcode">Enter Store Passcode</label>
-                    <input type="password" id="admin-password" required placeholder="••••" style="text-align: center; font-size: 1.5rem; letter-spacing: 5px;">
+                    <input type="password" id="admin-password" required autocomplete="current-password" placeholder="••••••" style="text-align: center; font-size: 1.5rem; letter-spacing: 5px;">
                 </div>
                 <button type="submit" class="btn btn-primary btn-block" data-i18n="confirm_passcode">Confirm passcode</button>
             </form>
