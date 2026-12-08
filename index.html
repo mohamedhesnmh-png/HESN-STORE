@@ -210,6 +210,10 @@
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
                         <span data-i18n="menu_checkout">Checkout Page</span>
                     </a>
+                    <a href="#admin-whatsapp" class="nav-item" data-target="admin-whatsapp">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+                        <span data-i18n="menu_whatsapp">WhatsApp Messages</span>
+                    </a>
                     <a href="#admin-receipt" class="nav-item" data-target="admin-receipt">
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1z"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="13" y2="16"/></svg>
                         <span data-i18n="menu_receipt">Invoice / Receipt</span>
@@ -793,6 +797,10 @@
                                     <label for="ck-free-above" data-i18n="ck_free_above">Free Delivery Above (0 = Off)</label>
                                     <input type="number" id="ck-free-above" min="0" step="1" value="0">
                                 </div>
+                                <div class="form-group col" style="min-width:160px;">
+                                    <label for="ck-cod-fee" data-i18n="ck_cod_fee">Cash on Delivery Fee</label>
+                                    <input type="number" id="ck-cod-fee" min="0" step="0.01" value="10">
+                                </div>
                             </div>
                             <div class="form-checkbox-group" style="margin-bottom:1.2rem;">
                                 <label><input type="checkbox" id="ck-allow-pickup" checked> <span data-i18n="ck_allow_pickup">Allow Store Pick Up</span></label>
@@ -938,6 +946,68 @@
                                     <div id="ck-preview-payment-methods" style="display:flex; flex-wrap:wrap; gap:0.4rem;"></div>
                                 </div>
                                 <div id="ck-preview-submit-btn" class="btn btn-primary btn-block" style="pointer-events:none; text-align:center;">Place Order</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 5B-2. WHATSAPP ORDER STATUS MESSAGES -->
+                <div id="admin-whatsapp" class="admin-view-panel">
+                    <h2 class="view-title" data-i18n="wa_editor_title">WhatsApp Order Status Messages</h2>
+                    <div class="settings-grid">
+                        <div class="settings-card">
+                            <h3 data-i18n="wa_templates_section">Message Templates by Order Status</h3>
+                            <p style="font-size:0.84rem; color:var(--text-muted); margin-bottom:0.65rem;" data-i18n="wa_vars_hint">Click any variable to insert it into the active message:</p>
+                            <div id="wa-var-chips" style="display:flex; flex-wrap:wrap; gap:0.35rem; margin-bottom:1rem;">
+                                <button type="button" class="stage-step-btn wa-var-chip" data-var="{customer_name}">{customer_name}</button>
+                                <button type="button" class="stage-step-btn wa-var-chip" data-var="{order_id}">{order_id}</button>
+                                <button type="button" class="stage-step-btn wa-var-chip" data-var="{status}">{status}</button>
+                                <button type="button" class="stage-step-btn wa-var-chip" data-var="{store_name}">{store_name}</button>
+                                <button type="button" class="stage-step-btn wa-var-chip" data-var="{total}">{total}</button>
+                                <button type="button" class="stage-step-btn wa-var-chip" data-var="{items}">{items}</button>
+                                <button type="button" class="stage-step-btn wa-var-chip" data-var="{payment_method}">{payment_method}</button>
+                                <button type="button" class="stage-step-btn wa-var-chip" data-var="{customer_address}">{customer_address}</button>
+                            </div>
+                            <div class="form-group">
+                                <label for="wa-msg-pending" data-i18n="wa_label_pending">Pending (Under Review)</label>
+                                <textarea id="wa-msg-pending" rows="2"></textarea>
+                            </div>
+                            <div class="form-group">
+                                <label for="wa-msg-accepted" data-i18n="wa_label_accepted">1. Accepted</label>
+                                <textarea id="wa-msg-accepted" rows="2"></textarea>
+                            </div>
+                            <div class="form-group">
+                                <label for="wa-msg-prepared" data-i18n="wa_label_prepared">2. Prepared</label>
+                                <textarea id="wa-msg-prepared" rows="2"></textarea>
+                            </div>
+                            <div class="form-group">
+                                <label for="wa-msg-delivered" data-i18n="wa_label_delivered">3. Delivered</label>
+                                <textarea id="wa-msg-delivered" rows="2"></textarea>
+                            </div>
+                            <div class="form-group">
+                                <label for="wa-msg-cancelled" data-i18n="wa_label_cancelled">Cancelled</label>
+                                <textarea id="wa-msg-cancelled" rows="2"></textarea>
+                            </div>
+                            <div style="display:flex; gap:0.6rem; flex-wrap:wrap; margin-top:0.5rem;">
+                                <button type="button" class="btn btn-primary" id="save-wa-messages" data-i18n="wa_save_btn">Save WhatsApp Messages</button>
+                                <button type="button" class="btn btn-secondary" id="reset-wa-messages" data-i18n="wa_reset_btn">Reset to Default</button>
+                            </div>
+                        </div>
+
+                        <div class="settings-card">
+                            <h3 data-i18n="wa_preview_title">Live Message Preview</h3>
+                            <div class="form-group">
+                                <label for="wa-preview-status" data-i18n="wa_preview_status_label">Select Order Status to Preview</label>
+                                <select id="wa-preview-status">
+                                    <option value="Pending" data-i18n="wa_label_pending">Pending (Under Review)</option>
+                                    <option value="Accepted" data-i18n="wa_label_accepted">1. Accepted</option>
+                                    <option value="Prepared" data-i18n="wa_label_prepared">2. Prepared</option>
+                                    <option value="Delivered" data-i18n="wa_label_delivered">3. Delivered</option>
+                                    <option value="Cancelled" data-i18n="wa_label_cancelled">Cancelled</option>
+                                </select>
+                            </div>
+                            <div style="background:#efeae2; border-radius:14px; padding:1rem; border:1px solid var(--border-color);">
+                                <div id="wa-preview-bubble" style="background:#d9fdd3; color:#111b21; padding:0.75rem 0.95rem; border-radius:10px; font-size:0.9rem; line-height:1.55; white-space:pre-wrap; word-break:break-word; box-shadow:0 1px 2px rgba(0,0,0,0.08);"></div>
                             </div>
                         </div>
                     </div>
@@ -1335,8 +1405,23 @@ alter table store_state disable row level security;</pre>
             <button class="modal-close" data-close-target="size-guide-modal">&times;</button>
             <h2 data-i18n="size_guide_title" style="margin-bottom:0.5rem;">Size Guide (cm)</h2>
             <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:1rem;" data-i18n="size_guide_sub">Measurements are approximate body measurements in centimeters.</p>
+            <div style="background:var(--bg-base); border:1px solid var(--border-color); border-radius:12px; padding:0.9rem; margin-bottom:1rem;">
+                <div style="font-weight:700; font-size:0.9rem; margin-bottom:0.65rem;" data-i18n="sg_calc_title">Find Your Recommended Size</div>
+                <form id="sg-calc-form" class="form-row" style="align-items:flex-end; flex-wrap:wrap; gap:0.6rem; margin-bottom:0;">
+                    <div class="form-group col" style="min-width:120px; margin-bottom:0;">
+                        <label for="sg-calc-weight" data-i18n="sg_calc_weight">Weight (kg)</label>
+                        <input type="number" id="sg-calc-weight" min="35" max="200" step="1" placeholder="e.g. 72" required>
+                    </div>
+                    <div class="form-group col" style="min-width:120px; margin-bottom:0;">
+                        <label for="sg-calc-height" data-i18n="sg_calc_height">Height (cm)</label>
+                        <input type="number" id="sg-calc-height" min="130" max="225" step="1" placeholder="e.g. 175" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary" id="sg-calc-btn" data-i18n="sg_calc_btn" style="white-space:nowrap;">Calculate Size</button>
+                </form>
+                <div id="sg-calc-result" style="display:none; margin-top:0.75rem; padding:0.6rem 0.8rem; border-radius:8px; background:var(--primary-glow); border:1px solid var(--primary); font-size:0.9rem;"></div>
+            </div>
             <div class="responsive-table">
-                <table>
+                <table id="sg-size-table">
                     <thead>
                         <tr>
                             <th data-i18n="sg_size">Size</th>
@@ -1346,11 +1431,11 @@ alter table store_state disable row level security;</pre>
                         </tr>
                     </thead>
                     <tbody>
-                        <tr><td><strong>S</strong></td><td>88 - 94</td><td>74 - 80</td><td>55 - 65</td></tr>
-                        <tr><td><strong>M</strong></td><td>95 - 101</td><td>81 - 87</td><td>66 - 76</td></tr>
-                        <tr><td><strong>L</strong></td><td>102 - 108</td><td>88 - 94</td><td>77 - 87</td></tr>
-                        <tr><td><strong>XL</strong></td><td>109 - 116</td><td>95 - 102</td><td>88 - 98</td></tr>
-                        <tr><td><strong>XXL</strong></td><td>117 - 124</td><td>103 - 110</td><td>99 - 112</td></tr>
+                        <tr data-size="S"><td><strong>S</strong></td><td>88 - 94</td><td>74 - 80</td><td>55 - 65</td></tr>
+                        <tr data-size="M"><td><strong>M</strong></td><td>95 - 101</td><td>81 - 87</td><td>66 - 76</td></tr>
+                        <tr data-size="L"><td><strong>L</strong></td><td>102 - 108</td><td>88 - 94</td><td>77 - 87</td></tr>
+                        <tr data-size="XL"><td><strong>XL</strong></td><td>109 - 116</td><td>95 - 102</td><td>88 - 98</td></tr>
+                        <tr data-size="XXL"><td><strong>XXL</strong></td><td>117 - 124</td><td>103 - 110</td><td>99 - 112</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -1449,6 +1534,7 @@ alter table store_state disable row level security;</pre>
                     <div class="summary-line" id="ck-sum-discount-row" style="display:none; color:var(--success);"><span data-i18n="receipt_discount">Discount</span><span id="ck-sum-discount">-0.00</span></div>
                     <div class="summary-line" id="ck-sum-tax-row" style="display:none;"><span id="ck-sum-tax-label" data-i18n="receipt_tax">Sales Tax</span><span id="ck-sum-tax">0.00</span></div>
                     <div class="summary-line"><span data-i18n="delivery_charge">Delivery Charge</span><span id="ck-sum-delivery">0.00</span></div>
+                    <div class="summary-line" id="ck-sum-cod-row" style="display:none;"><span data-i18n="cod_fee_label">Cash on Delivery Fee</span><span id="ck-sum-cod">0.00</span></div>
                     <div class="summary-line total" style="border-top:1px solid var(--border-color); padding-top:0.5rem; margin-top:0.3rem; font-weight:800; font-size:1.05rem;">
                         <span data-i18n="grand_total">Grand Total</span>
                         <span id="ck-sum-total">0.00</span>
@@ -1684,6 +1770,10 @@ alter table store_state disable row level security;</pre>
                     <div class="summary-line" id="receipt-delivery-line" style="display:none;">
                         <span data-i18n="receipt_delivery">Delivery Fee</span>
                         <span id="receipt-delivery">0.00</span>
+                    </div>
+                    <div class="summary-line" id="receipt-cod-line" style="display:none;">
+                        <span data-i18n="cod_fee_label">Cash on Delivery Fee</span>
+                        <span id="receipt-cod">0.00</span>
                     </div>
                     <hr class="receipt-divider">
                     <div class="summary-line receipt-total">

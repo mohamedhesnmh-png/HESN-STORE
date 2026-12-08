@@ -431,14 +431,15 @@ function hasEnoughStockForItems(items) {
 }
 
 // ---- UNIFIED FINANCIAL CALCULATION (ZERO CONFLICT ACROSS CART, CHECKOUT, POS & RECEIPT) ----
-function computeOrderFinancials(items, deliveryType = "Delivery", discountAmount = 0) {
+function computeOrderFinancials(items, deliveryType = "Delivery", discountAmount = 0, paymentMethod = "") {
     const subtotal = items.reduce((sum, item) => sum + ((parseFloat(item.price) || 0) * (parseInt(item.qty, 10) || 0)), 0);
     const discount = Math.min(subtotal, Math.max(0, parseFloat(discountAmount) || 0));
     const taxable = Math.max(0, subtotal - discount);
     const taxRate = Math.max(0, parseFloat(db.settings && db.settings.taxRate) || 0);
     const tax = taxable * (taxRate / 100);
     const deliveryFee = deliveryType === "POS" ? 0 : calcDeliveryFee(subtotal, deliveryType);
-    const total = taxable + tax + deliveryFee;
+    const codFee = (subtotal > 0 && deliveryType === "Delivery" && paymentMethod === "COD") ? getDeliveryConfig().codFee : 0;
+    const total = taxable + tax + deliveryFee + codFee;
     const totalCost = items.reduce((sum, item) => {
         let unitCost = item.cost;
         if (unitCost === undefined || unitCost === null) {
@@ -448,7 +449,7 @@ function computeOrderFinancials(items, deliveryType = "Delivery", discountAmount
         return sum + ((parseFloat(unitCost) || 0) * (parseInt(item.qty, 10) || 0));
     }, 0);
     const netProfit = taxable - totalCost;
-    return { subtotal, discount, taxable, taxRate, tax, deliveryFee, total, totalCost, netProfit };
+    return { subtotal, discount, taxable, taxRate, tax, deliveryFee, codFee, total, totalCost, netProfit };
 }
 
 function getCurrencySymbol() {
@@ -773,6 +774,7 @@ function syncApplication() {
     fillStorefrontInputs();
     fillCheckoutSettingsInputs();
     fillReceiptSettingsInputs();
+    fillWhatsAppMessagesInputs();
     fillDashboardCustomizeInputs();
     fillProductStandardsInputs();
     renderCouponsList();
@@ -1278,6 +1280,67 @@ if (qvSizeGuideBtn) {
     });
 }
 
+const SIZE_GUIDE_ORDER = ["S", "M", "L", "XL", "XXL"];
+
+function calculateRecommendedSize(weightKg, heightCm) {
+    let wIdx = 4;
+    if (weightKg <= 65) wIdx = 0;
+    else if (weightKg <= 76) wIdx = 1;
+    else if (weightKg <= 87) wIdx = 2;
+    else if (weightKg <= 98) wIdx = 3;
+
+    let hIdx = 0;
+    if (heightCm >= 194) hIdx = 4;
+    else if (heightCm >= 188) hIdx = 3;
+    else if (heightCm >= 182) hIdx = 2;
+    else if (heightCm >= 175) hIdx = 1;
+
+    return SIZE_GUIDE_ORDER[Math.max(wIdx, hIdx)];
+}
+
+const sgCalcForm = document.getElementById("sg-calc-form");
+if (sgCalcForm) {
+    sgCalcForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const weight = parseFloat(document.getElementById("sg-calc-weight")?.value);
+        const height = parseFloat(document.getElementById("sg-calc-height")?.value);
+        const resultEl = document.getElementById("sg-calc-result");
+        if (!resultEl || Number.isNaN(weight) || Number.isNaN(height) || weight <= 0 || height <= 0) return;
+
+        const size = calculateRecommendedSize(weight, height);
+        const isAr = currentLanguage === "ar";
+
+        document.querySelectorAll("#sg-size-table tbody tr").forEach(tr => {
+            const match = tr.dataset.size === size;
+            tr.style.background = match ? "var(--primary-glow)" : "";
+            tr.style.fontWeight = match ? "700" : "";
+        });
+
+        const canSelectInQv = selectedQvProduct && Array.isArray(selectedQvProduct.sizes) && selectedQvProduct.sizes.includes(size)
+            && getVariantStock(selectedQvProduct, selectedQvColor, size) > 0;
+        const applyBtnHtml = canSelectInQv
+            ? `<button type="button" class="btn btn-primary" id="sg-apply-size-btn" style="padding:0.25rem 0.7rem; font-size:0.8rem;">${isAr ? `اختيار مقاس ${size}` : `Select ${size}`}</button>`
+            : "";
+
+        resultEl.innerHTML = `
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:0.6rem; flex-wrap:wrap;">
+                <span>${isAr ? "المقاس المناسب لك:" : "Your recommended size:"} <strong style="font-size:1.05rem; color:var(--primary);">${size}</strong></span>
+                ${applyBtnHtml}
+            </div>
+        `;
+        resultEl.style.display = "block";
+
+        const applyBtn = document.getElementById("sg-apply-size-btn");
+        if (applyBtn) {
+            applyBtn.addEventListener("click", () => {
+                selectedQvSize = size;
+                renderQvSizesForSelectedColor();
+                document.getElementById("size-guide-modal").classList.remove("active");
+            });
+        }
+    });
+}
+
 function renderQvSizesForSelectedColor() {
     if (!selectedQvProduct) return;
     const sizesContainer = document.getElementById("qv-sizes-container");
@@ -1738,9 +1801,11 @@ function calculateCouponDiscount(subtotal, coupon) {
 function updateCheckoutModalTotals() {
     const deliverySelect = document.getElementById("checkout-delivery-type");
     const deliveryType = deliverySelect ? deliverySelect.value : "Delivery";
+    const selectedPayRadio = document.querySelector('input[name="checkout-payment-method"]:checked');
+    const paymentMethod = selectedPayRadio ? selectedPayRadio.value : "COD";
     const subtotalRaw = customerCart.reduce((sum, item) => sum + (item.price * item.qty), 0);
     const couponDiscount = calculateCouponDiscount(subtotalRaw, appliedCheckoutCoupon);
-    const fin = computeOrderFinancials(customerCart, deliveryType, couponDiscount);
+    const fin = computeOrderFinancials(customerCart, deliveryType, couponDiscount, paymentMethod);
     const cfg = getDeliveryConfig();
 
     const addrGroup = document.getElementById("checkout-address-group");
@@ -1752,6 +1817,16 @@ function updateCheckoutModalTotals() {
     setText("ck-sum-subtotal", formatPrice(fin.subtotal));
     setText("ck-sum-delivery", formatPrice(fin.deliveryFee));
     setText("ck-sum-total", formatPrice(fin.total));
+
+    const codRow = document.getElementById("ck-sum-cod-row");
+    if (codRow) {
+        if (fin.codFee > 0) {
+            codRow.style.display = "flex";
+            setText("ck-sum-cod", formatPrice(fin.codFee));
+        } else {
+            codRow.style.display = "none";
+        }
+    }
 
     const discRow = document.getElementById("ck-sum-discount-row");
     if (discRow) {
@@ -1921,10 +1996,10 @@ function buildWhatsAppConfirmationUrl(order) {
 function buildCustomerWhatsAppUrl(order) {
     const custWa = formatWhatsAppNumber(order && order.customer && order.customer.phone);
     if (!custWa) return "";
-    const storeName = (db.settings && db.settings.storeName) || DEFAULT_STORE_NAME;
-    const msg = currentLanguage === "ar"
-        ? `مرحباً ${order.customer.name}، معك ${storeName} بخصوص طلبك #${order.id} (الحالة: ${getOrderStatusLabel(order.status)}).`
-        : `Hello ${order.customer.name}, this is ${storeName} regarding your order #${order.id} (Status: ${getOrderStatusLabel(order.status)}).`;
+    const normStatus = isFulfilledOrderStatus(order.status) ? "Delivered" : (order.status || "Pending");
+    const cfg = getWhatsAppMessagesConfig();
+    const template = (cfg[normStatus] && cfg[normStatus].trim()) || getDefaultWhatsAppMessage(normStatus);
+    const msg = formatWhatsAppTemplate(template, order);
     return `https://wa.me/${custWa}?text=${encodeURIComponent(msg)}`;
 }
 
@@ -1971,10 +2046,10 @@ document.getElementById("checkout-shipping-form").addEventListener("submit", (e)
 
     const subtotalRaw = customerCart.reduce((sum, item) => sum + (item.price * item.qty), 0);
     const couponDiscount = calculateCouponDiscount(subtotalRaw, appliedCheckoutCoupon);
-    const fin = computeOrderFinancials(customerCart, deliveryType, couponDiscount);
     const verificationCode = `VER-${Math.floor(1000 + Math.random() * 9000)}`;
     const selectedPayRadio = document.querySelector('input[name="checkout-payment-method"]:checked');
     const paymentMethod = selectedPayRadio ? selectedPayRadio.value : "COD";
+    const fin = computeOrderFinancials(customerCart, deliveryType, couponDiscount, paymentMethod);
     const paymentRefInput = document.getElementById("checkout-payment-ref");
     const paymentRef = (paymentMethod === "InstaPay" || paymentMethod === "VodafoneCash") && paymentRefInput
         ? paymentRefInput.value.trim()
@@ -1993,6 +2068,7 @@ document.getElementById("checkout-shipping-form").addEventListener("submit", (e)
         discount: fin.discount,
         tax: fin.tax,
         deliveryFee: fin.deliveryFee,
+        codFee: fin.codFee,
         total: fin.total,
         totalCost: fin.totalCost,
         verificationCode,
@@ -2742,7 +2818,7 @@ if (processReturnBtn) {
             const fin = computeOrderFinancials(order.items, order.type, order.discount || 0);
             order.subtotal = fin.subtotal;
             order.tax = fin.tax;
-            order.total = fin.taxable + fin.tax + (order.deliveryFee || 0);
+            order.total = fin.taxable + fin.tax + (order.deliveryFee || 0) + (order.codFee || 0);
             order.totalCost = fin.totalCost;
         }
 
@@ -2893,7 +2969,7 @@ if (orderEditorForm) {
         order.discount = fin.discount;
         order.tax = fin.tax;
         order.deliveryFee = deliveryFee;
-        order.total = fin.taxable + fin.tax + deliveryFee;
+        order.total = fin.taxable + fin.tax + deliveryFee + (order.codFee || 0);
         order.totalCost = fin.totalCost;
 
         saveDatabase();
@@ -3221,6 +3297,16 @@ window.viewPrintReceipt = function(orderId) {
         document.getElementById("receipt-delivery").textContent = formatPrice(order.deliveryFee);
     } else {
         delLine.style.display = "none";
+    }
+
+    const codLine = document.getElementById("receipt-cod-line");
+    if (codLine) {
+        if (order.codFee > 0) {
+            codLine.style.display = "flex";
+            document.getElementById("receipt-cod").textContent = formatPrice(order.codFee);
+        } else {
+            codLine.style.display = "none";
+        }
     }
 
     document.getElementById("receipt-grand-total").textContent = formatPrice(order.total);
@@ -4631,9 +4717,11 @@ function getDeliveryConfig() {
     const c = (db.settings && db.settings.checkout) || {};
     const parsedFee = parseFloat(c.deliveryFee);
     const parsedFree = parseFloat(c.freeDeliveryThreshold);
+    const parsedCodFee = parseFloat(c.codFee);
     return {
         deliveryFee: (c.deliveryFee !== undefined && c.deliveryFee !== "" && !Number.isNaN(parsedFee)) ? Math.max(0, parsedFee) : 50,
         freeDeliveryThreshold: (c.freeDeliveryThreshold !== undefined && c.freeDeliveryThreshold !== "" && !Number.isNaN(parsedFree)) ? Math.max(0, parsedFree) : 0,
+        codFee: (c.codFee !== undefined && c.codFee !== "" && !Number.isNaN(parsedCodFee)) ? Math.max(0, parsedCodFee) : 10,
         allowPickup: c.allowPickup !== undefined ? Boolean(c.allowPickup) : true,
         requireAddress: c.requireAddress !== undefined ? Boolean(c.requireAddress) : true,
         payCod: c.payCod !== undefined ? Boolean(c.payCod) : true,
@@ -4805,7 +4893,10 @@ function updateCheckoutPaymentUI() {
 }
 
 document.querySelectorAll('input[name="checkout-payment-method"]').forEach(radio => {
-    radio.addEventListener("change", updateCheckoutPaymentUI);
+    radio.addEventListener("change", () => {
+        updateCheckoutPaymentUI();
+        updateCheckoutModalTotals();
+    });
 });
 
 const ckPaymentDetailsEl = document.getElementById("checkout-payment-details");
@@ -4860,6 +4951,7 @@ function fillCheckoutSettingsInputs() {
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
     set("ck-delivery-fee", cfg.deliveryFee);
     set("ck-free-above", cfg.freeDeliveryThreshold);
+    set("ck-cod-fee", cfg.codFee);
     const allowEl = document.getElementById("ck-allow-pickup");
     if (allowEl) allowEl.checked = cfg.allowPickup;
     const reqEl = document.getElementById("ck-require-address");
@@ -4883,7 +4975,7 @@ function fillCheckoutSettingsInputs() {
     updateCheckoutPreview();
 }
 
-["ck-delivery-fee", "ck-free-above", "ck-instapay-account", "ck-vodafone-number", "ck-card-note", "ck-card-url", "ck-instapay-url", "ck-vodafone-url", ...CHECKOUT_TEXT_FIELDS.map(f => f.inputId)].forEach(id => {
+["ck-delivery-fee", "ck-free-above", "ck-cod-fee", "ck-instapay-account", "ck-vodafone-number", "ck-card-note", "ck-card-url", "ck-instapay-url", "ck-vodafone-url", ...CHECKOUT_TEXT_FIELDS.map(f => f.inputId)].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.addEventListener("input", updateCheckoutPreview);
 });
@@ -4897,6 +4989,7 @@ if (saveCheckoutBtn) {
     saveCheckoutBtn.addEventListener("click", () => {
         const parsedFee = parseFloat(document.getElementById("ck-delivery-fee").value);
         const parsedFree = parseFloat(document.getElementById("ck-free-above").value);
+        const parsedCodFee = parseFloat(document.getElementById("ck-cod-fee")?.value);
         const payCod = Boolean(document.getElementById("ck-pay-cod")?.checked);
         const payCard = Boolean(document.getElementById("ck-pay-card")?.checked);
         const payInstaPay = Boolean(document.getElementById("ck-pay-instapay")?.checked);
@@ -4908,6 +5001,7 @@ if (saveCheckoutBtn) {
         const checkout = {
             deliveryFee: Number.isNaN(parsedFee) ? 0 : Math.max(0, parsedFee),
             freeDeliveryThreshold: Number.isNaN(parsedFree) ? 0 : Math.max(0, parsedFree),
+            codFee: Number.isNaN(parsedCodFee) ? 10 : Math.max(0, parsedCodFee),
             allowPickup: Boolean(document.getElementById("ck-allow-pickup")?.checked),
             requireAddress: Boolean(document.getElementById("ck-require-address")?.checked),
             payCod,
@@ -5102,6 +5196,149 @@ if (resetReceiptBtn) {
     });
 }
 
+// --- WHATSAPP ORDER STATUS MESSAGES ---
+const WHATSAPP_MESSAGE_FIELDS = [
+    { status: "Pending", inputId: "wa-msg-pending" },
+    { status: "Accepted", inputId: "wa-msg-accepted" },
+    { status: "Prepared", inputId: "wa-msg-prepared" },
+    { status: "Delivered", inputId: "wa-msg-delivered" },
+    { status: "Cancelled", inputId: "wa-msg-cancelled" }
+];
+
+function getWhatsAppMessagesConfig() {
+    return (db.settings && db.settings.whatsappMessages) || {};
+}
+
+function getDefaultWhatsAppMessage(status) {
+    const isAr = currentLanguage === "ar";
+    const defaults = isAr ? {
+        Pending: "مرحباً {customer_name}، تم استلام طلبك #{order_id} بنجاح من {store_name} وهو الآن قيد المراجعة. الإجمالي: {total}",
+        Accepted: "مرحباً {customer_name}، تم قبول طلبك #{order_id} من {store_name} وجارٍ البدء في تجهيزه.",
+        Prepared: "مرحباً {customer_name}، تم تجهيز طلبك #{order_id} من {store_name} وهو جاهز للشحن/الاستلام. الإجمالي: {total}",
+        Delivered: "مرحباً {customer_name}، تم توصيل طلبك #{order_id} من {store_name}. شكرًا لتسوقك معنا!",
+        Cancelled: "مرحباً {customer_name}، نأسف لإبلاغك بأنه تم إلغاء طلبك #{order_id} من {store_name}. تواصل معنا لأي استفسار."
+    } : {
+        Pending: "Hello {customer_name}, we received your order #{order_id} at {store_name} and it is currently pending review. Total: {total}",
+        Accepted: "Hello {customer_name}, your order #{order_id} from {store_name} has been accepted and will be prepared soon.",
+        Prepared: "Hello {customer_name}, your order #{order_id} from {store_name} is prepared and ready for delivery/pickup. Total: {total}",
+        Delivered: "Hello {customer_name}, your order #{order_id} from {store_name} has been delivered. Thank you for shopping with us!",
+        Cancelled: "Hello {customer_name}, we regret to inform you that your order #{order_id} from {store_name} has been cancelled. Contact us if you have any questions."
+    };
+    return defaults[status] || (isAr
+        ? "مرحباً {customer_name}، معك {store_name} بخصوص طلبك #{order_id} (الحالة: {status})."
+        : "Hello {customer_name}, this is {store_name} regarding your order #{order_id} (Status: {status}).");
+}
+
+function formatWhatsAppTemplate(template, order) {
+    const storeName = (db.settings && db.settings.storeName) || DEFAULT_STORE_NAME;
+    const itemsText = (order.items || []).map(it => `- ${it.title} (${it.color} / ${it.size}) x${it.qty}`).join("\n");
+    const replacements = {
+        "{customer_name}": (order.customer && order.customer.name) || "",
+        "{customer_phone}": (order.customer && order.customer.phone) || "",
+        "{customer_address}": (order.customer && order.customer.address) || "",
+        "{order_id}": order.id || "",
+        "{status}": getOrderStatusLabel(order.status),
+        "{store_name}": storeName,
+        "{total}": formatPrice(order.total || 0),
+        "{items}": itemsText,
+        "{payment_method}": translatePaymentMethod(order.paymentMethod || "COD")
+    };
+    return Object.entries(replacements).reduce((text, [token, value]) => text.split(token).join(value), template);
+}
+
+function updateWhatsAppMessagesPreview() {
+    const bubble = document.getElementById("wa-preview-bubble");
+    const statusSelect = document.getElementById("wa-preview-status");
+    if (!bubble || !statusSelect) return;
+    const status = statusSelect.value || "Pending";
+    const field = WHATSAPP_MESSAGE_FIELDS.find(f => f.status === status);
+    const input = field ? document.getElementById(field.inputId) : null;
+    const template = (input && input.value.trim()) || getDefaultWhatsAppMessage(status);
+    const isAr = currentLanguage === "ar";
+    const sampleOrder = {
+        id: "ORD-10245",
+        status,
+        total: 850,
+        paymentMethod: "COD",
+        customer: {
+            name: isAr ? "أحمد محمد" : "Ahmed Mohamed",
+            phone: "01012345678",
+            address: isAr ? "مدينة نصر، القاهرة" : "Nasr City, Cairo"
+        },
+        items: [{ title: isAr ? "تيشيرت قطن" : "Cotton T-Shirt", color: isAr ? "أسود" : "Black", size: "L", qty: 2 }]
+    };
+    bubble.textContent = formatWhatsAppTemplate(template, sampleOrder);
+}
+
+function fillWhatsAppMessagesInputs() {
+    const cfg = getWhatsAppMessagesConfig();
+    WHATSAPP_MESSAGE_FIELDS.forEach(({ status, inputId }) => {
+        const el = document.getElementById(inputId);
+        if (!el) return;
+        const custom = cfg[status] && cfg[status].trim();
+        el.value = custom || getDefaultWhatsAppMessage(status);
+    });
+    updateWhatsAppMessagesPreview();
+}
+
+let activeWaTextarea = document.getElementById("wa-msg-pending");
+WHATSAPP_MESSAGE_FIELDS.forEach(({ status, inputId }) => {
+    const el = document.getElementById(inputId);
+    if (!el) return;
+    el.addEventListener("focus", () => {
+        activeWaTextarea = el;
+        const statusSelect = document.getElementById("wa-preview-status");
+        if (statusSelect && statusSelect.value !== status) {
+            statusSelect.value = status;
+        }
+        updateWhatsAppMessagesPreview();
+    });
+    el.addEventListener("input", updateWhatsAppMessagesPreview);
+});
+
+const waPreviewStatusSelect = document.getElementById("wa-preview-status");
+if (waPreviewStatusSelect) {
+    waPreviewStatusSelect.addEventListener("change", updateWhatsAppMessagesPreview);
+}
+
+document.querySelectorAll(".wa-var-chip").forEach(btn => {
+    btn.addEventListener("click", () => {
+        const token = btn.dataset.var || "";
+        const target = activeWaTextarea || document.getElementById("wa-msg-pending");
+        if (!target || !token) return;
+        const start = target.selectionStart ?? target.value.length;
+        const end = target.selectionEnd ?? target.value.length;
+        target.value = target.value.slice(0, start) + token + target.value.slice(end);
+        target.focus();
+        target.setSelectionRange(start + token.length, start + token.length);
+        updateWhatsAppMessagesPreview();
+    });
+});
+
+const saveWaMessagesBtn = document.getElementById("save-wa-messages");
+if (saveWaMessagesBtn) {
+    saveWaMessagesBtn.addEventListener("click", () => {
+        const whatsappMessages = {};
+        WHATSAPP_MESSAGE_FIELDS.forEach(({ status, inputId }) => {
+            const raw = document.getElementById(inputId)?.value.trim() || "";
+            const def = getDefaultWhatsAppMessage(status);
+            whatsappMessages[status] = (!raw || raw === def) ? "" : raw;
+        });
+        db.settings = { ...db.settings, whatsappMessages };
+        saveDatabase();
+        showToast(currentLanguage === "ar" ? "تم حفظ رسائل الواتساب!" : "WhatsApp messages saved!");
+    });
+}
+
+const resetWaMessagesBtn = document.getElementById("reset-wa-messages");
+if (resetWaMessagesBtn) {
+    resetWaMessagesBtn.addEventListener("click", () => {
+        db.settings = { ...db.settings, whatsappMessages: {} };
+        saveDatabase();
+        showToast(currentLanguage === "ar" ? "تمت استعادة رسائل الواتساب الافتراضية" : "WhatsApp messages reset to default.");
+    });
+}
+
 let heroDraft = { image: "", overlay: 100 };
 function updateHeroPreview() {
     const prev = document.getElementById("setting-hero-preview");
@@ -5220,6 +5457,7 @@ const TRANSLATIONS = {
         menu_inventory: "Inventory",
         menu_customers: "Customers",
         menu_checkout: "Checkout Page",
+        menu_whatsapp: "WhatsApp Messages",
         menu_receipt: "Invoice / Receipt",
         menu_settings: "Settings",
         menu_logout: "Exit Admin Panel",
@@ -5366,6 +5604,10 @@ const TRANSLATIONS = {
         sg_chest: "Chest (cm)",
         sg_waist: "Waist (cm)",
         sg_weight: "Weight (kg)",
+        sg_calc_title: "Find Your Recommended Size",
+        sg_calc_weight: "Weight (kg)",
+        sg_calc_height: "Height (cm)",
+        sg_calc_btn: "Calculate Size",
         track_order_title: "Track Your Order",
         track_order_sub: "Enter your Order ID (e.g. ORD-12345) or mobile number to check your order status.",
         track_order_ph: "ORD-12345 or 010...",
@@ -5417,6 +5659,8 @@ const TRANSLATIONS = {
         ck_delivery_section: "Delivery Fee & Options",
         ck_delivery_fee: "Delivery Price",
         ck_free_above: "Free Delivery Above (0 = Off)",
+        ck_cod_fee: "Cash on Delivery Fee",
+        cod_fee_label: "Cash on Delivery Fee",
         ck_allow_pickup: "Allow Store Pick Up",
         ck_require_address: "Require Delivery Address",
         ck_texts_section: "Checkout Texts & Labels",
@@ -5514,6 +5758,18 @@ const TRANSLATIONS = {
         hero_bg_overlay: "Dark overlay over the image",
         hero_bg_save: "Save Banner",
         hero_bg_remove: "Remove Image",
+        wa_editor_title: "WhatsApp Order Status Messages",
+        wa_templates_section: "Message Templates by Order Status",
+        wa_vars_hint: "Click any variable to insert it into the active message:",
+        wa_label_pending: "Pending (Under Review)",
+        wa_label_accepted: "1. Accepted",
+        wa_label_prepared: "2. Prepared",
+        wa_label_delivered: "3. Delivered",
+        wa_label_cancelled: "Cancelled",
+        wa_save_btn: "Save WhatsApp Messages",
+        wa_reset_btn: "Reset to Default",
+        wa_preview_title: "Live Message Preview",
+        wa_preview_status_label: "Select Order Status to Preview",
         rc_editor_title: "Invoice / Receipt Settings",
         rc_header_section: "Header & Store Info",
         rc_store_name: "Invoice Store Name",
@@ -5591,6 +5847,7 @@ const TRANSLATIONS = {
         menu_inventory: "المخزن",
         menu_customers: "العملاء",
         menu_checkout: "صفحة الدفع والتوصيل",
+        menu_whatsapp: "رسائل الواتساب",
         menu_receipt: "تعديل الفاتورة",
         menu_settings: "الإعدادات",
         menu_logout: "الخروج من الإدارة",
@@ -5737,6 +5994,10 @@ const TRANSLATIONS = {
         sg_chest: "الصدر (سم)",
         sg_waist: "الوسط (سم)",
         sg_weight: "الوزن (كجم)",
+        sg_calc_title: "اعرف مقاسك المناسب",
+        sg_calc_weight: "الوزن (كجم)",
+        sg_calc_height: "الطول (سم)",
+        sg_calc_btn: "احسب المقاس",
         track_order_title: "تتبع حالة طلبك",
         track_order_sub: "اكتب رقم الطلب (مثل ORD-12345) أو رقم موبايلك لمعرفة حالة طلبك.",
         track_order_ph: "ORD-12345 أو 010...",
@@ -5788,6 +6049,8 @@ const TRANSLATIONS = {
         ck_delivery_section: "سعر الدليفري والخيارات",
         ck_delivery_fee: "سعر الدليفري",
         ck_free_above: "توصيل مجاني للطلبات فوق (0 = غير مفعل)",
+        ck_cod_fee: "رسوم الدفع عند الاستلام",
+        cod_fee_label: "رسوم الدفع عند الاستلام",
         ck_allow_pickup: "تفعيل الاستلام من المحل",
         ck_require_address: "إلزام العميل بكتابة العنوان",
         ck_texts_section: "نصوص وعناوين صفحة الدفع",
@@ -5875,6 +6138,18 @@ const TRANSLATIONS = {
         staff_portal_access: "تسجيل دخول الموظفين",
         enter_passcode: "أدخل الرمز السري للمحل",
         confirm_passcode: "تأكيد الرمز",
+        wa_editor_title: "رسائل الواتساب لحالات الطلب",
+        wa_templates_section: "قوالب الرسائل حسب حالة الطلب",
+        wa_vars_hint: "اضغط على أي متغير لإضافته داخل الرسالة المحددة:",
+        wa_label_pending: "قيد المراجعة (Pending)",
+        wa_label_accepted: "1. تم القبول",
+        wa_label_prepared: "2. تم التجهيز",
+        wa_label_delivered: "3. تم التوصيل",
+        wa_label_cancelled: "ملغي",
+        wa_save_btn: "حفظ رسائل الواتساب",
+        wa_reset_btn: "استعادة الافتراضي",
+        wa_preview_title: "معاينة مباشرة للرسالة",
+        wa_preview_status_label: "اختر حالة الطلب للمعاينة",
         rc_editor_title: "إعدادات وتعديل الفاتورة",
         rc_header_section: "رأس الفاتورة وبيانات المحل",
         rc_store_name: "اسم المحل في الفاتورة",
