@@ -3052,3 +3052,11 @@ input, select, textarea, button { max-width: 100%; }
     padding: 0.25rem 0;
   }
 }
+
+/* Discourage long-press/context-menu saving of images on touch and desktop */
+img {
+    -webkit-touch-callout: none;
+    -webkit-user-drag: none;
+    user-select: none;
+    -webkit-user-select: none;
+}

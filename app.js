@@ -5692,3 +5692,16 @@ window.addEventListener("DOMContentLoaded", async () => {
 
     translatePage(currentLanguage);
 });
+// Discourage casual saving/opening of product images (not absolute DRM).
+(function protectProductImagesFromCasualActions() {
+    const isImage = (target) => target && target.closest && target.closest('img');
+    document.addEventListener('contextmenu', (event) => {
+        if (isImage(event.target)) event.preventDefault();
+    }, true);
+    document.addEventListener('dragstart', (event) => {
+        if (isImage(event.target)) event.preventDefault();
+    }, true);
+    document.addEventListener('touchstart', (event) => {
+        if (isImage(event.target)) event.target.style.webkitTouchCallout = 'none';
+    }, { capture: true, passive: true });
+})();
