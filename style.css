@@ -2744,3 +2744,136 @@ input, select, textarea, button { max-width: 100%; }
   #customer-view .product-card-title { font-size: .76rem; }
   #customer-view .product-card-price { font-size: .84rem; }
 }
+
+
+/* FINAL MOBILE CUSTOMER HEADER + CART FIX */
+@media (max-width: 600px) {
+  :root { --header-height: 104px; }
+  .main-header {
+    height: var(--header-height);
+    z-index: 1200;
+  }
+  .header-container {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 44px 38px;
+    align-content: center;
+    gap: 5px 8px;
+    width: 100%;
+    padding: 5px 10px 7px;
+    overflow: visible;
+  }
+  .header-left-group {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+    gap: 5px;
+  }
+  .logo-area { min-width: 0; gap: 5px; }
+  .logo-text {
+    font-size: .92rem;
+    letter-spacing: .8px;
+    white-space: nowrap;
+  }
+  .header-logo-img { max-width: 82px; height: 25px; }
+  .logo-icon { width: 19px; height: 19px; }
+  .header-actions {
+    grid-column: 2;
+    grid-row: 1;
+    gap: 4px;
+    min-width: 0;
+  }
+  .header-actions .portal-btn {
+    min-height: 32px;
+    padding: .28rem .42rem !important;
+    font-size: .66rem !important;
+    line-height: 1;
+    border-radius: 18px;
+  }
+  .header-actions .icon-btn {
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    min-height: 32px;
+  }
+  #global-search-container {
+    display: flex !important;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+    min-width: 0;
+    height: 38px;
+    flex: none;
+    padding: 0 .75rem;
+    gap: .5rem;
+    border-radius: 22px;
+    box-sizing: border-box;
+  }
+  #global-search-container .search-icon {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+  }
+  #global-search-container input {
+    width: 100%;
+    min-width: 0;
+    font-size: 14px;
+    line-height: 1.2;
+    padding: 0;
+  }
+  /* Cart button is outside #customer-view in the HTML; target it globally */
+  #cart-toggle-btn {
+    position: fixed !important;
+    right: max(12px, env(safe-area-inset-right));
+    left: auto;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    z-index: 999;
+    width: auto !important;
+    min-width: 124px !important;
+    height: 50px !important;
+    min-height: 50px !important;
+    padding: 0 16px !important;
+    border: 0 !important;
+    border-radius: 28px !important;
+    background: var(--primary) !important;
+    color: #fff !important;
+    box-shadow: 0 8px 24px rgba(0,0,0,.28);
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  #cart-toggle-btn::after {
+    content: "السلة";
+    display: inline-block;
+    font-size: .95rem;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+  #cart-toggle-btn svg { width: 21px !important; height: 21px !important; }
+  #cart-toggle-btn .cart-badge {
+    top: -5px;
+    right: -5px;
+    left: auto;
+    width: 23px;
+    height: 23px;
+    font-size: .72rem;
+    background: var(--danger);
+    border-color: var(--bg-surface);
+  }
+  body.rtl #cart-toggle-btn { right: auto; left: max(12px, env(safe-area-inset-left)); }
+  body.rtl #cart-toggle-btn .cart-badge { right: -5px; left: auto; }
+  #customer-view .catalog-section { margin-bottom: 6rem; }
+  #customer-view .products-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+@media (max-width: 380px) {
+  #customer-view .products-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .header-container { padding-inline: 7px; column-gap: 5px; }
+  .logo-text { font-size: .82rem; }
+  .header-actions { gap: 3px; }
+  .header-actions .portal-btn { padding-inline: .32rem !important; font-size: .61rem !important; }
+}
