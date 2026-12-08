@@ -852,6 +852,91 @@ main {
     justify-content: space-between;
 }
 
+/* CHECKOUT PAYMENT METHODS */
+.payment-methods-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+}
+@media (max-width: 480px) {
+    .payment-methods-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+.payment-method-option {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.7rem 0.85rem;
+    background: var(--bg-base);
+    border: 1.5px solid var(--border-color);
+    border-radius: 12px;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    user-select: none;
+}
+.payment-method-option:hover {
+    border-color: var(--primary);
+}
+.payment-method-option input[type="radio"] {
+    width: auto;
+    margin: 0;
+    accent-color: var(--primary);
+    cursor: pointer;
+}
+.payment-method-option.selected {
+    border-color: var(--primary);
+    background: var(--primary-glow);
+    box-shadow: 0 0 0 1px var(--primary);
+}
+.payment-method-icon {
+    font-size: 1.1rem;
+    line-height: 1;
+}
+.payment-info-box {
+    margin-top: 0.65rem;
+    padding: 0.8rem 0.95rem;
+    background: var(--bg-base);
+    border: 1px dashed var(--primary);
+    border-radius: 12px;
+    font-size: 0.84rem;
+    color: var(--text-secondary);
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+.payment-account-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 0.45rem 0.7rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    direction: ltr;
+}
+.payment-copy-btn {
+    padding: 0.25rem 0.6rem;
+    font-size: 0.75rem;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-base);
+    color: var(--primary);
+    cursor: pointer;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.payment-copy-btn:hover {
+    background: var(--primary-glow);
+}
+
 /* TRACK ORDER PROGRESS */
 .track-card {
     background: var(--bg-base);

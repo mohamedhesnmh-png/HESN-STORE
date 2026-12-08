@@ -798,6 +798,45 @@
                                 <label><input type="checkbox" id="ck-require-address" checked> <span data-i18n="ck_require_address">Require Delivery Address</span></label>
                             </div>
 
+                            <h3 data-i18n="ck_payment_section" style="margin-top:0.5rem;">Payment Methods</h3>
+                            <div class="form-checkbox-group" style="margin-bottom:0.85rem;">
+                                <label><input type="checkbox" id="ck-pay-cod" checked> <span data-i18n="ck_pay_cod">Cash on Delivery</span></label>
+                                <label><input type="checkbox" id="ck-pay-card" checked> <span data-i18n="ck_pay_card">Visa / Card</span></label>
+                                <label><input type="checkbox" id="ck-pay-instapay" checked> <span data-i18n="ck_pay_instapay">InstaPay</span></label>
+                                <label><input type="checkbox" id="ck-pay-vodafone" checked> <span data-i18n="ck_pay_vodafone">Vodafone Cash</span></label>
+                            </div>
+                            <div class="form-row" style="flex-wrap:wrap;">
+                                <div class="form-group col" style="min-width:180px;">
+                                    <label for="ck-instapay-account" data-i18n="ck_instapay_account">InstaPay Account / Phone</label>
+                                    <input type="text" id="ck-instapay-account" placeholder="e.g. store@instapay or 010...">
+                                </div>
+                                <div class="form-group col" style="min-width:180px;">
+                                    <label for="ck-vodafone-number" data-i18n="ck_vodafone_number">Vodafone Cash Number</label>
+                                    <input type="text" id="ck-vodafone-number" placeholder="e.g. 01012345678">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label for="ck-card-note" data-i18n="ck_card_note">Visa / Card Note (Optional)</label>
+                                <input type="text" id="ck-card-note" placeholder="e.g. Pay by Visa/Mastercard on delivery or via link">
+                            </div>
+                            <div class="form-row" style="flex-wrap:wrap;">
+                                <div class="form-group col" style="min-width:180px;">
+                                    <label for="ck-card-url" data-i18n="ck_card_url">Visa / Card Redirect Link (URL)</label>
+                                    <input type="url" id="ck-card-url" placeholder="https://...">
+                                </div>
+                                <div class="form-group col" style="min-width:180px;">
+                                    <label for="ck-instapay-url" data-i18n="ck_instapay_url">InstaPay Redirect Link (URL)</label>
+                                    <input type="url" id="ck-instapay-url" placeholder="https://ipn.eg/...">
+                                </div>
+                                <div class="form-group col" style="min-width:180px;">
+                                    <label for="ck-vodafone-url" data-i18n="ck_vodafone_url">Vodafone Cash Redirect Link (URL)</label>
+                                    <input type="url" id="ck-vodafone-url" placeholder="https://...">
+                                </div>
+                            </div>
+                            <div class="form-checkbox-group" style="margin-bottom:1.2rem;">
+                                <label><input type="checkbox" id="ck-pay-auto-redirect"> <span data-i18n="ck_pay_auto_redirect">Auto-open payment link after placing order</span></label>
+                            </div>
+
                             <h3 data-i18n="ck_texts_section" style="margin-top:0.5rem;">Checkout Texts &amp; Labels</h3>
                             <div class="form-group">
                                 <label for="ck-title" data-i18n="ck_title_label">Checkout Heading</label>
@@ -892,6 +931,10 @@
                                 <div class="form-group" style="margin-bottom:0.9rem;">
                                     <label id="ck-preview-address-label" style="font-size:0.78rem;">Delivery Address</label>
                                     <textarea id="ck-preview-address-input" rows="2" disabled style="padding:0.55rem 0.85rem; font-size:0.85rem;"></textarea>
+                                </div>
+                                <div class="form-group" style="margin-bottom:0.9rem;">
+                                    <label style="font-size:0.78rem;" data-i18n="checkout_payment_label">Payment Method</label>
+                                    <div id="ck-preview-payment-methods" style="display:flex; flex-wrap:wrap; gap:0.4rem;"></div>
                                 </div>
                                 <div id="ck-preview-submit-btn" class="btn btn-primary btn-block" style="pointer-events:none; text-align:center;">Place Order</div>
                             </div>
@@ -1353,6 +1396,38 @@ alter table store_state disable row level security;</pre>
                     <textarea id="checkout-address" rows="2" placeholder="Apartment, Street Name, District, City" data-i18n-placeholder="placeholder_address"></textarea>
                 </div>
 
+                <!-- Payment Method Selection -->
+                <div class="form-group" id="checkout-payment-group">
+                    <label data-i18n="checkout_payment_label">Payment Method</label>
+                    <div class="payment-methods-grid" id="checkout-payment-methods">
+                        <label class="payment-method-option selected" data-pay="COD">
+                            <input type="radio" name="checkout-payment-method" value="COD" checked>
+                            <span class="payment-method-icon">💵</span>
+                            <span data-i18n="pay_cod_label">Cash on Delivery</span>
+                        </label>
+                        <label class="payment-method-option" data-pay="Card">
+                            <input type="radio" name="checkout-payment-method" value="Card">
+                            <span class="payment-method-icon">💳</span>
+                            <span data-i18n="pay_card_label">Visa / Card</span>
+                        </label>
+                        <label class="payment-method-option" data-pay="InstaPay">
+                            <input type="radio" name="checkout-payment-method" value="InstaPay">
+                            <span class="payment-method-icon">⚡</span>
+                            <span data-i18n="pay_instapay_label">InstaPay</span>
+                        </label>
+                        <label class="payment-method-option" data-pay="VodafoneCash">
+                            <input type="radio" name="checkout-payment-method" value="VodafoneCash">
+                            <span class="payment-method-icon">📱</span>
+                            <span data-i18n="pay_vodafone_label">Vodafone Cash</span>
+                        </label>
+                    </div>
+                    <div id="checkout-payment-details" class="payment-info-box" style="display:none;"></div>
+                    <div id="checkout-payment-ref-group" style="display:none; margin-top:0.55rem;">
+                        <label for="checkout-payment-ref" style="font-size:0.8rem;" data-i18n="checkout_payment_ref_label">Sender Number / Transfer Reference (Optional)</label>
+                        <input type="text" id="checkout-payment-ref" placeholder="e.g. 010... or transaction ref" data-i18n-placeholder="checkout_payment_ref_ph">
+                    </div>
+                </div>
+
                 <!-- Promo Code Input -->
                 <div class="form-group">
                     <label for="checkout-coupon-input" data-i18n="checkout_coupon_label">Promo Code (Optional)</label>
@@ -1395,6 +1470,7 @@ alter table store_state disable row level security;</pre>
             </div>
             <p id="oc-wa-hint" style="font-size:0.82rem; color:var(--text-muted); margin-bottom:1rem;" data-i18n="oc_wa_hint">Confirm your order via WhatsApp from your registered number to speed up approval.</p>
             <div style="display:flex; flex-direction:column; gap:0.6rem;">
+                <a id="oc-payment-link-btn" href="#" target="_blank" rel="noopener" class="btn btn-primary btn-block" style="display:none; text-decoration:none;" data-i18n="oc_pay_now_btn">Complete Payment Now</a>
                 <a id="confirm-whatsapp-btn" href="#" target="_blank" rel="noopener" class="btn btn-primary btn-block" style="background:#25D366; box-shadow:none; text-decoration:none;" data-i18n="oc_wa_btn">Confirm Order via WhatsApp</a>
                 <button type="button" class="btn btn-secondary btn-block" data-close-target="order-confirm-modal" data-i18n="close_btn">Close</button>
             </div>

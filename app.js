@@ -1896,6 +1896,8 @@ function buildWhatsAppConfirmationUrl(order) {
         `الاسم: ${order.customer.name}`,
         `الموبايل: ${order.customer.phone}`,
         `العنوان: ${order.customer.address}`,
+        `طريقة الدفع: ${translatePaymentMethod(order.paymentMethod || "COD")}`,
+        ...(order.paymentRef ? [`مرجع التحويل: ${order.paymentRef}`] : []),
         `المنتجات:`,
         ...(order.items || []).map(it => `- ${it.title} (${it.color} / ${it.size}) ×${it.qty}`),
         `الإجمالي: ${formatPrice(order.total)}`
@@ -1906,6 +1908,8 @@ function buildWhatsAppConfirmationUrl(order) {
         `Name: ${order.customer.name}`,
         `Phone: ${order.customer.phone}`,
         `Address: ${order.customer.address}`,
+        `Payment Method: ${translatePaymentMethod(order.paymentMethod || "COD")}`,
+        ...(order.paymentRef ? [`Transfer Ref: ${order.paymentRef}`] : []),
         `Items:`,
         ...(order.items || []).map(it => `- ${it.title} (${it.color} / ${it.size}) x${it.qty}`),
         `Total: ${formatPrice(order.total)}`
@@ -1969,13 +1973,20 @@ document.getElementById("checkout-shipping-form").addEventListener("submit", (e)
     const couponDiscount = calculateCouponDiscount(subtotalRaw, appliedCheckoutCoupon);
     const fin = computeOrderFinancials(customerCart, deliveryType, couponDiscount);
     const verificationCode = `VER-${Math.floor(1000 + Math.random() * 9000)}`;
+    const selectedPayRadio = document.querySelector('input[name="checkout-payment-method"]:checked');
+    const paymentMethod = selectedPayRadio ? selectedPayRadio.value : "COD";
+    const paymentRefInput = document.getElementById("checkout-payment-ref");
+    const paymentRef = (paymentMethod === "InstaPay" || paymentMethod === "VodafoneCash") && paymentRefInput
+        ? paymentRefInput.value.trim()
+        : "";
 
     const newOrder = {
         id: `ORD-${Math.floor(10000 + Math.random() * 90000)}`,
         date: new Date().toISOString(),
         customer: { ...customer },
         type: deliveryType,
-        paymentMethod: "COD",
+        paymentMethod,
+        ...(paymentRef ? { paymentRef } : {}),
         couponCode: appliedCheckoutCoupon ? appliedCheckoutCoupon.code : "",
         items: customerCart.map(it => ({ ...it })),
         subtotal: fin.subtotal,
@@ -2008,8 +2019,24 @@ document.getElementById("checkout-shipping-form").addEventListener("submit", (e)
 
     document.getElementById("customer-checkout-modal").classList.remove("active");
     document.getElementById("checkout-shipping-form").reset();
+    updateCheckoutPaymentUI();
 
     // Show Order Confirmation & WhatsApp Ownership Verification modal
+    const payUrl = getPaymentRedirectUrl(paymentMethod, cfg);
+    const payLinkBtn = document.getElementById("oc-payment-link-btn");
+    if (payLinkBtn) {
+        if (payUrl) {
+            payLinkBtn.href = payUrl;
+            payLinkBtn.style.display = "block";
+            payLinkBtn.textContent = currentLanguage === "ar"
+                ? `إتمام الدفع الآن (${translatePaymentMethod(paymentMethod)})`
+                : `Complete Payment Now (${translatePaymentMethod(paymentMethod)})`;
+        } else {
+            payLinkBtn.href = "#";
+            payLinkBtn.style.display = "none";
+        }
+    }
+
     if (db.settings.whatsappVerify !== false) {
         const sub = document.getElementById("oc-subtitle");
         const codeEl = document.getElementById("oc-ver-code");
@@ -2028,6 +2055,10 @@ document.getElementById("checkout-shipping-form").addEventListener("submit", (e)
             ? `تم تسجيل الطلب ${newOrder.id} بنجاح! في انتظار المراجعة.`
             : `Order ${newOrder.id} placed successfully! Awaiting approval.`;
         showToast(customMsg ? customMsg.replace("{id}", newOrder.id) : defaultMsg, "success");
+    }
+
+    if (payUrl && cfg.payAutoRedirect) {
+        window.open(payUrl, "_blank", "noopener");
     }
 });
 
@@ -2091,7 +2122,10 @@ if (trackForm) {
                     </div>
                     ${stepsHtml}
                     <div style="font-size:0.82rem; color:var(--text-secondary); margin-bottom:0.35rem;">${itemsList}</div>
-                    <div style="font-weight:700; color:var(--primary); font-size:0.92rem;">${isAr ? "الإجمالي:" : "Total:"} ${formatPrice(o.total)}</div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                        <div style="font-weight:700; color:var(--primary); font-size:0.92rem;">${isAr ? "الإجمالي:" : "Total:"} ${formatPrice(o.total)}</div>
+                        ${o.paymentMethod ? `<span style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(translatePaymentMethod(o.paymentMethod))}</span>` : ""}
+                    </div>
                     ${normStatus !== "Cancelled" ? `<a class="btn btn-primary btn-block" href="${buildWhatsAppConfirmationUrl(o)}" target="_blank" rel="noopener" style="background:#25D366; box-shadow:none; text-decoration:none; margin-top:0.65rem;">
                         ${isAr ? "إعادة تأكيد الطلب عبر واتساب" : "Confirm Order Again via WhatsApp"}
                     </a>` : ""}
@@ -2528,7 +2562,7 @@ function renderAdminOrdersList() {
                 ${waDirectLink}
                </div>`
             : "";
-        const payTag = o.paymentMethod ? `<div style="font-size:0.74rem; color:var(--text-muted); margin-top:0.2rem;">${escapeHtml(translatePaymentMethod(o.paymentMethod))}</div>` : "";
+        const payTag = o.paymentMethod ? `<div style="font-size:0.74rem; color:var(--text-muted); margin-top:0.2rem;">${escapeHtml(translatePaymentMethod(o.paymentMethod))}${o.paymentRef ? ` · <span dir="ltr">${escapeHtml(o.paymentRef)}</span>` : ""}</div>` : "";
         const retTag = (o.returns && o.returns.length) ? `<div style="font-size:0.72rem; color:var(--warning); margin-top:0.2rem;">↩ ${o.returns.length} ${currentLanguage === "ar" ? "مرتجع/استبدال" : "return/exch"}</div>` : "";
 
         return `
@@ -4587,6 +4621,17 @@ function getDeliveryConfig() {
         freeDeliveryThreshold: (c.freeDeliveryThreshold !== undefined && c.freeDeliveryThreshold !== "" && !Number.isNaN(parsedFree)) ? Math.max(0, parsedFree) : 0,
         allowPickup: c.allowPickup !== undefined ? Boolean(c.allowPickup) : true,
         requireAddress: c.requireAddress !== undefined ? Boolean(c.requireAddress) : true,
+        payCod: c.payCod !== undefined ? Boolean(c.payCod) : true,
+        payCard: c.payCard !== undefined ? Boolean(c.payCard) : true,
+        payInstaPay: c.payInstaPay !== undefined ? Boolean(c.payInstaPay) : true,
+        payVodafone: c.payVodafone !== undefined ? Boolean(c.payVodafone) : true,
+        instapayAccount: c.instapayAccount || "",
+        vodafoneNumber: c.vodafoneNumber || "",
+        cardNote: c.cardNote || "",
+        cardUrl: c.cardUrl || "",
+        instapayUrl: c.instapayUrl || "",
+        vodafoneUrl: c.vodafoneUrl || "",
+        payAutoRedirect: Boolean(c.payAutoRedirect),
         title: c.title || "", note: c.note || "", nameLabel: c.nameLabel || "", namePlaceholder: c.namePlaceholder || "",
         phoneLabel: c.phoneLabel || "", phonePlaceholder: c.phonePlaceholder || "", deliveryChoiceLabel: c.deliveryChoiceLabel || "",
         deliveryOptionLabel: c.deliveryOptionLabel || "", pickupOptionLabel: c.pickupOptionLabel || "",
@@ -4640,7 +4685,127 @@ function applyCheckoutSettings() {
     }
     setText("checkout-address-label", (cfg.addressLabel && cfg.addressLabel.trim()) || getCheckoutDefaultText("label_delivery_address"));
     setPh("checkout-address", (cfg.addressPlaceholder && cfg.addressPlaceholder.trim()) || getCheckoutDefaultText("placeholder_address"));
+
+    const payEnabled = {
+        COD: cfg.payCod,
+        Card: cfg.payCard,
+        InstaPay: cfg.payInstaPay,
+        VodafoneCash: cfg.payVodafone
+    };
+    const payOptions = document.querySelectorAll("#checkout-payment-methods .payment-method-option");
+    let firstVisibleRadio = null;
+    let checkedVisible = false;
+    payOptions.forEach(opt => {
+        const key = opt.getAttribute("data-pay");
+        const enabled = payEnabled[key] !== false;
+        opt.style.display = enabled ? "flex" : "none";
+        const radio = opt.querySelector('input[type="radio"]');
+        if (radio) {
+            radio.disabled = !enabled;
+            if (enabled && !firstVisibleRadio) firstVisibleRadio = radio;
+            if (enabled && radio.checked) checkedVisible = true;
+        }
+    });
+    if (!checkedVisible && firstVisibleRadio) {
+        firstVisibleRadio.checked = true;
+    }
+    updateCheckoutPaymentUI();
     updateCheckoutModalTotals();
+}
+
+function sanitizePaymentUrl(raw) {
+    const trimmed = (raw || "").trim();
+    if (!trimmed) return "";
+    return /^https?:\/\//i.test(trimmed) ? trimmed : "";
+}
+
+function getPaymentRedirectUrl(method, cfg = getDeliveryConfig()) {
+    if (method === "Card") return sanitizePaymentUrl(cfg.cardUrl);
+    if (method === "InstaPay") return sanitizePaymentUrl(cfg.instapayUrl);
+    if (method === "VodafoneCash") return sanitizePaymentUrl(cfg.vodafoneUrl);
+    return "";
+}
+
+function updateCheckoutPaymentUI() {
+    const cfg = getDeliveryConfig();
+    const isAr = currentLanguage === "ar";
+    const options = document.querySelectorAll("#checkout-payment-methods .payment-method-option");
+    let selected = "COD";
+    options.forEach(opt => {
+        const radio = opt.querySelector('input[type="radio"]');
+        const active = Boolean(radio && radio.checked && !radio.disabled);
+        opt.classList.toggle("selected", active);
+        if (active) selected = radio.value;
+    });
+
+    const detailsBox = document.getElementById("checkout-payment-details");
+    const refGroup = document.getElementById("checkout-payment-ref-group");
+    if (refGroup) {
+        refGroup.style.display = (selected === "InstaPay" || selected === "VodafoneCash") ? "block" : "none";
+    }
+    if (!detailsBox) return;
+
+    const copyLabel = getCheckoutDefaultText("copy_btn") || (isAr ? "نسخ" : "Copy");
+    const renderAccountRow = (val) => `
+        <div class="payment-account-row">
+            <span>${escapeHtml(val)}</span>
+            <button type="button" class="payment-copy-btn" data-copy-val="${escapeHtml(val)}">${escapeHtml(copyLabel)}</button>
+        </div>
+    `;
+    const payUrl = getPaymentRedirectUrl(selected, cfg);
+    const redirectHint = payUrl
+        ? `<div style="color:var(--primary); font-weight:600; font-size:0.8rem;">🔗 ${isAr ? "سيظهر لك رابط الدفع مباشرة بعد تأكيد الطلب." : "A direct payment link will open/appear right after placing your order."}</div>`
+        : "";
+
+    if (selected === "COD") {
+        detailsBox.style.display = "flex";
+        detailsBox.innerHTML = `<div>${isAr ? "💵 الدفع كاش عند الاستلام." : "💵 Pay in cash upon delivery or pickup."}</div>`;
+    } else if (selected === "Card") {
+        detailsBox.style.display = "flex";
+        const customNote = (cfg.cardNote || "").trim();
+        detailsBox.innerHTML = `
+            <div>💳 ${escapeHtml(customNote || (isAr ? "متاح الدفع ببطاقة الفيزا / الماستركارد عند الاستلام أو عبر رابط الدفع الذي يرسله المتجر." : "Pay by Visa / Mastercard on delivery or via the payment link shared by the store."))}</div>
+            ${redirectHint}
+        `;
+    } else if (selected === "InstaPay") {
+        detailsBox.style.display = "flex";
+        const acct = (cfg.instapayAccount || "").trim();
+        detailsBox.innerHTML = `
+            <div>${isAr ? "⚡ حوّل إجمالي الطلب عبر <strong>إنستا باي (InstaPay)</strong> ثم أرفق صورة التحويل عبر الواتساب:" : "⚡ Transfer the order total via <strong>InstaPay</strong> and share the screenshot on WhatsApp:"}</div>
+            ${acct ? renderAccountRow(acct) : (!payUrl ? `<div style="color:var(--text-muted); font-size:0.8rem;">${isAr ? "سيتم تزويدك بحساب إنستا باي عبر الواتساب فور تأكيد الطلب." : "InstaPay account details will be shared via WhatsApp upon confirmation."}</div>` : "")}
+            ${redirectHint}
+        `;
+    } else if (selected === "VodafoneCash") {
+        detailsBox.style.display = "flex";
+        const num = (cfg.vodafoneNumber || "").trim();
+        detailsBox.innerHTML = `
+            <div>${isAr ? "📱 حوّل إجمالي الطلب عبر <strong>فودافون كاش</strong> ثم أرفق صورة التحويل عبر الواتساب:" : "📱 Transfer the order total via <strong>Vodafone Cash</strong> and share the screenshot on WhatsApp:"}</div>
+            ${num ? renderAccountRow(num) : (!payUrl ? `<div style="color:var(--text-muted); font-size:0.8rem;">${isAr ? "سيتم تزويدك برقم فودافون كاش عبر الواتساب فور تأكيد الطلب." : "Vodafone Cash number will be shared via WhatsApp upon confirmation."}</div>` : "")}
+            ${redirectHint}
+        `;
+    } else {
+        detailsBox.style.display = "none";
+        detailsBox.innerHTML = "";
+    }
+}
+
+document.querySelectorAll('input[name="checkout-payment-method"]').forEach(radio => {
+    radio.addEventListener("change", updateCheckoutPaymentUI);
+});
+
+const ckPaymentDetailsEl = document.getElementById("checkout-payment-details");
+if (ckPaymentDetailsEl) {
+    ckPaymentDetailsEl.addEventListener("click", (e) => {
+        const btn = e.target.closest(".payment-copy-btn");
+        if (!btn) return;
+        const val = btn.getAttribute("data-copy-val") || "";
+        if (!val) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(val).then(() => {
+                showToast(getCheckoutDefaultText("copied_toast") || (currentLanguage === "ar" ? "تم النسخ!" : "Copied!"));
+            }).catch(() => {});
+        }
+    });
 }
 
 function updateCheckoutPreview() {
@@ -4663,6 +4828,15 @@ function updateCheckoutPreview() {
     if (prevPickup) { prevPickup.textContent = val("ck-pickup-opt-label"); prevPickup.style.display = allowPickup ? "" : "none"; }
     setText("ck-preview-address-label", val("ck-address-label"));
     setPh("ck-preview-address-input", val("ck-address-placeholder"));
+    const previewPayEl = document.getElementById("ck-preview-payment-methods");
+    if (previewPayEl) {
+        const badges = [];
+        if (document.getElementById("ck-pay-cod")?.checked) badges.push(`💵 ${getCheckoutDefaultText("pay_cod_label") || "Cash"}`);
+        if (document.getElementById("ck-pay-card")?.checked) badges.push(`💳 ${getCheckoutDefaultText("pay_card_label") || "Visa / Card"}`);
+        if (document.getElementById("ck-pay-instapay")?.checked) badges.push(`⚡ ${getCheckoutDefaultText("pay_instapay_label") || "InstaPay"}`);
+        if (document.getElementById("ck-pay-vodafone")?.checked) badges.push(`📱 ${getCheckoutDefaultText("pay_vodafone_label") || "Vodafone Cash"}`);
+        previewPayEl.innerHTML = badges.map(b => `<span style="font-size:0.75rem; padding:0.25rem 0.6rem; border-radius:8px; border:1px solid var(--border-color); background:var(--bg-base);">${escapeHtml(b)}</span>`).join("");
+    }
     setText("ck-preview-submit-btn", `${val("ck-submit-text") || getCheckoutDefaultText("place_order")} (${formatPrice(fee)})`);
 }
 
@@ -4675,6 +4849,18 @@ function fillCheckoutSettingsInputs() {
     if (allowEl) allowEl.checked = cfg.allowPickup;
     const reqEl = document.getElementById("ck-require-address");
     if (reqEl) reqEl.checked = cfg.requireAddress;
+    const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = v; };
+    setChk("ck-pay-cod", cfg.payCod);
+    setChk("ck-pay-card", cfg.payCard);
+    setChk("ck-pay-instapay", cfg.payInstaPay);
+    setChk("ck-pay-vodafone", cfg.payVodafone);
+    set("ck-instapay-account", cfg.instapayAccount);
+    set("ck-vodafone-number", cfg.vodafoneNumber);
+    set("ck-card-note", cfg.cardNote);
+    set("ck-card-url", cfg.cardUrl);
+    set("ck-instapay-url", cfg.instapayUrl);
+    set("ck-vodafone-url", cfg.vodafoneUrl);
+    setChk("ck-pay-auto-redirect", cfg.payAutoRedirect);
     CHECKOUT_TEXT_FIELDS.forEach(({ key, inputId, i18nKey }) => {
         const custom = cfg[key] && cfg[key].trim();
         set(inputId, custom || getCheckoutDefaultText(i18nKey));
@@ -4682,11 +4868,11 @@ function fillCheckoutSettingsInputs() {
     updateCheckoutPreview();
 }
 
-["ck-delivery-fee", "ck-free-above", ...CHECKOUT_TEXT_FIELDS.map(f => f.inputId)].forEach(id => {
+["ck-delivery-fee", "ck-free-above", "ck-instapay-account", "ck-vodafone-number", "ck-card-note", "ck-card-url", "ck-instapay-url", "ck-vodafone-url", ...CHECKOUT_TEXT_FIELDS.map(f => f.inputId)].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.addEventListener("input", updateCheckoutPreview);
 });
-["ck-allow-pickup", "ck-require-address"].forEach(id => {
+["ck-allow-pickup", "ck-require-address", "ck-pay-cod", "ck-pay-card", "ck-pay-instapay", "ck-pay-vodafone", "ck-pay-auto-redirect"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.addEventListener("change", updateCheckoutPreview);
 });
@@ -4696,11 +4882,30 @@ if (saveCheckoutBtn) {
     saveCheckoutBtn.addEventListener("click", () => {
         const parsedFee = parseFloat(document.getElementById("ck-delivery-fee").value);
         const parsedFree = parseFloat(document.getElementById("ck-free-above").value);
+        const payCod = Boolean(document.getElementById("ck-pay-cod")?.checked);
+        const payCard = Boolean(document.getElementById("ck-pay-card")?.checked);
+        const payInstaPay = Boolean(document.getElementById("ck-pay-instapay")?.checked);
+        const payVodafone = Boolean(document.getElementById("ck-pay-vodafone")?.checked);
+        if (!payCod && !payCard && !payInstaPay && !payVodafone) {
+            showToast(currentLanguage === "ar" ? "يجب تفعيل طريقة دفع واحدة على الأقل" : "Please enable at least one payment method.", "danger");
+            return;
+        }
         const checkout = {
             deliveryFee: Number.isNaN(parsedFee) ? 0 : Math.max(0, parsedFee),
             freeDeliveryThreshold: Number.isNaN(parsedFree) ? 0 : Math.max(0, parsedFree),
             allowPickup: Boolean(document.getElementById("ck-allow-pickup")?.checked),
-            requireAddress: Boolean(document.getElementById("ck-require-address")?.checked)
+            requireAddress: Boolean(document.getElementById("ck-require-address")?.checked),
+            payCod,
+            payCard,
+            payInstaPay,
+            payVodafone,
+            instapayAccount: (document.getElementById("ck-instapay-account")?.value || "").trim(),
+            vodafoneNumber: (document.getElementById("ck-vodafone-number")?.value || "").trim(),
+            cardNote: (document.getElementById("ck-card-note")?.value || "").trim(),
+            cardUrl: sanitizePaymentUrl(document.getElementById("ck-card-url")?.value),
+            instapayUrl: sanitizePaymentUrl(document.getElementById("ck-instapay-url")?.value),
+            vodafoneUrl: sanitizePaymentUrl(document.getElementById("ck-vodafone-url")?.value),
+            payAutoRedirect: Boolean(document.getElementById("ck-pay-auto-redirect")?.checked)
         };
         CHECKOUT_TEXT_FIELDS.forEach(({ key, inputId, i18nKey }) => {
             const raw = document.getElementById(inputId).value.trim();
@@ -5163,6 +5368,28 @@ const TRANSLATIONS = {
         placeholder_address: "Apartment, Street Name, District, City",
         checkout_coupon_label: "Promo Code (Optional)",
         checkout_coupon_ph: "Enter coupon code...",
+        checkout_payment_label: "Payment Method",
+        pay_cod_label: "Cash on Delivery",
+        pay_card_label: "Visa / Card",
+        pay_instapay_label: "InstaPay",
+        pay_vodafone_label: "Vodafone Cash",
+        checkout_payment_ref_label: "Sender Number / Transfer Reference (Optional)",
+        checkout_payment_ref_ph: "e.g. 010... or transaction ref",
+        copy_btn: "Copy",
+        copied_toast: "Copied to clipboard!",
+        ck_payment_section: "Payment Methods",
+        ck_pay_cod: "Cash on Delivery",
+        ck_pay_card: "Visa / Card",
+        ck_pay_instapay: "InstaPay",
+        ck_pay_vodafone: "Vodafone Cash",
+        ck_instapay_account: "InstaPay Account / Phone",
+        ck_vodafone_number: "Vodafone Cash Number",
+        ck_card_note: "Visa / Card Note (Optional)",
+        ck_card_url: "Visa / Card Redirect Link (URL)",
+        ck_instapay_url: "InstaPay Redirect Link (URL)",
+        ck_vodafone_url: "Vodafone Cash Redirect Link (URL)",
+        ck_pay_auto_redirect: "Auto-open payment link after placing order",
+        oc_pay_now_btn: "Complete Payment Now",
         coupon_apply_btn: "Apply",
         place_order: "Place Order",
         oc_title: "Order Placed Successfully!",
@@ -5511,6 +5738,28 @@ const TRANSLATIONS = {
         placeholder_address: "الشقة، الشارع، المنطقة، المدينة",
         checkout_coupon_label: "كود خصم (اختياري)",
         checkout_coupon_ph: "أدخل كود الخصم...",
+        checkout_payment_label: "طريقة الدفع",
+        pay_cod_label: "كاش عند الاستلام",
+        pay_card_label: "فيزا / كارت",
+        pay_instapay_label: "إنستا باي",
+        pay_vodafone_label: "فودافون كاش",
+        checkout_payment_ref_label: "رقم المحول منه / مرجع التحويل (اختياري)",
+        checkout_payment_ref_ph: "مثال: 010... أو رقم العملية",
+        copy_btn: "نسخ",
+        copied_toast: "تم النسخ!",
+        ck_payment_section: "طرق الدفع المتاحة",
+        ck_pay_cod: "كاش عند الاستلام",
+        ck_pay_card: "فيزا / كارت",
+        ck_pay_instapay: "إنستا باي",
+        ck_pay_vodafone: "فودافون كاش",
+        ck_instapay_account: "حساب أو رقم إنستا باي",
+        ck_vodafone_number: "رقم فودافون كاش",
+        ck_card_note: "ملاحظة الفيزا (اختياري)",
+        ck_card_url: "رابط التحويل للفيزا / الكارت (URL)",
+        ck_instapay_url: "رابط التحويل لإنستا باي (URL)",
+        ck_vodafone_url: "رابط التحويل لفودافون كاش (URL)",
+        ck_pay_auto_redirect: "فتح رابط الدفع تلقائياً بعد تأكيد الطلب",
+        oc_pay_now_btn: "إتمام الدفع الآن",
         coupon_apply_btn: "تطبيق",
         place_order: "تأكيد الطلب",
         oc_title: "تم تسجيل طلبك بنجاح!",
