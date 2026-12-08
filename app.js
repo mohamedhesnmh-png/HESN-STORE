@@ -1158,9 +1158,9 @@ function renderStorefrontProducts() {
             <div class="product-card" id="card-${p.id}">
                 ${leftBadgesStack}
                 ${discountBadgeHtml}
-                <div class="product-card-image-area" onmouseenter="cardShowSecondImage('${p.id}', true)" onmouseleave="cardShowSecondImage('${p.id}', false)">
+                <div class="product-card-image-area" style="${initialImg2 ? 'cursor:pointer;' : ''}" onclick="cardToggleSecondImage(event, '${p.id}')" onmouseenter="cardShowSecondImage('${p.id}', true)" onmouseleave="cardShowSecondImage('${p.id}', false)">
                     ${initialImgSrc ? 
-                        `<img id="card-img-${p.id}" src="${escapeHtml(initialImgSrc)}" data-img1="${escapeHtml(initialImgSrc)}" data-img2="${escapeHtml(initialImg2)}" alt="${escapeHtml(p.title)}" style="width:100%; height:100%; object-fit:cover;">` :
+                        `<img id="card-img-${p.id}" src="${escapeHtml(initialImgSrc)}" data-img1="${escapeHtml(initialImgSrc)}" data-img2="${escapeHtml(initialImg2)}" data-showing="1" alt="${escapeHtml(p.title)}" style="width:100%; height:100%; object-fit:cover;">` :
                         `<div id="card-img-${p.id}" class="product-abstract-img" style="--bg-grad-start: ${presetColors.start}; --bg-grad-end: ${presetColors.end};"><span>${escapeHtml(translateCategory(p.category))}</span></div>`
                     }
                 </div>
@@ -1197,19 +1197,42 @@ window.switchCardColorImage = function(event, productId, color) {
                 imgEl.src = img1;
                 imgEl.dataset.img1 = img1;
                 imgEl.dataset.img2 = img2;
+                imgEl.dataset.showing = "1";
             } else {
-                imgEl.outerHTML = `<img id="card-img-${productId}" src="${escapeHtml(img1)}" data-img1="${escapeHtml(img1)}" data-img2="${escapeHtml(img2)}" alt="${escapeHtml(product.title)}" style="width:100%; height:100%; object-fit:cover;">`;
+                imgEl.outerHTML = `<img id="card-img-${productId}" src="${escapeHtml(img1)}" data-img1="${escapeHtml(img1)}" data-img2="${escapeHtml(img2)}" data-showing="1" alt="${escapeHtml(product.title)}" style="width:100%; height:100%; object-fit:cover;">`;
             }
         }
     }
 };
 
 window.cardShowSecondImage = function(productId, show) {
+    if (window.matchMedia && !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
     const imgEl = document.getElementById(`card-img-${productId}`);
     if (!imgEl || imgEl.tagName !== "IMG") return;
     const img2 = imgEl.dataset.img2;
-    if (show && img2) imgEl.src = img2;
-    else if (imgEl.dataset.img1) imgEl.src = imgEl.dataset.img1;
+    if (show && img2) {
+        imgEl.src = img2;
+        imgEl.dataset.showing = "2";
+    } else if (imgEl.dataset.img1) {
+        imgEl.src = imgEl.dataset.img1;
+        imgEl.dataset.showing = "1";
+    }
+};
+
+window.cardToggleSecondImage = function(event, productId) {
+    if (event) event.stopPropagation();
+    const imgEl = document.getElementById(`card-img-${productId}`);
+    if (!imgEl || imgEl.tagName !== "IMG") return;
+    const img1 = imgEl.dataset.img1;
+    const img2 = imgEl.dataset.img2;
+    if (!img1 || !img2) return;
+    if (imgEl.dataset.showing === "2") {
+        imgEl.src = img1;
+        imgEl.dataset.showing = "1";
+    } else {
+        imgEl.src = img2;
+        imgEl.dataset.showing = "2";
+    }
 };
 
 function updateFilterTagsUI(ceiling) {

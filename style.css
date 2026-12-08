@@ -2592,7 +2592,13 @@ input, select, textarea, button { max-width: 100%; }
   .admin-layout { display: block; width: 100%; }
   .admin-content-area { padding: 1rem; overflow-x: hidden; }
   .admin-view-panel { width: 100%; min-width: 0; }
-  .admin-sidebar { max-width: min(85vw, 300px); }
+  .admin-sidebar {
+    max-width: min(85vw, 300px);
+    height: 100dvh;
+    overflow-y: auto;
+    padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
+  }
+  .logout-nav-item { margin-top: 0; }
   body.rtl .admin-sidebar { right: -310px; left: auto; }
   body.rtl .admin-sidebar.open { right: 0; left: auto; }
   .admin-sidebar-backdrop { z-index: 1090; }
@@ -3006,11 +3012,43 @@ input, select, textarea, button { max-width: 100%; }
     left: auto !important;
   }
 
-  /* Modals padding on mobile */
-  .modal-content, .qv-modal {
-    padding: 1rem;
+  /* Modals & Quick View on mobile */
+  .modal-overlay {
+    height: 100dvh;
+    padding: 0.75rem;
+    z-index: 2500;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: rgba(0, 0, 0, 0.72);
   }
-  .qv-info-side {
-    padding: 1rem 0.25rem 0.25rem;
+  .modal-box,
+  .quickview-modal-box,
+  .modal-overlay.active .modal-box {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: calc(100dvh - 1.5rem);
+    padding: 1.15rem !important;
+    border-radius: 18px;
+    transform: none !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  .modal-close {
+    top: 0.75rem;
+    right: 0.75rem;
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 5;
+  }
+  .qv-layout {
+    gap: 1rem;
+  }
+  .qv-image-side {
+    height: 220px;
+  }
+  .qv-details-side {
+    padding: 0.25rem 0;
   }
 }
