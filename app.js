@@ -512,10 +512,72 @@ let db = {
     }
 };
 
+const CUSTOMER_CART_STORAGE_KEY = "clothing_store_customer_cart";
+
+function loadCustomerCart() {
+    try {
+        const raw = localStorage.getItem(CUSTOMER_CART_STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        return parsed.filter(item =>
+            item &&
+            typeof item.id === "string" &&
+            Number.isFinite(Number(item.qty)) &&
+            Number(item.qty) > 0
+        ).map(item => ({
+            ...item,
+            qty: Math.floor(Number(item.qty)),
+            price: Number(item.price) || 0
+        }));
+    } catch (e) {
+        return [];
+    }
+}
+
+function saveCustomerCart() {
+    try {
+        localStorage.setItem(CUSTOMER_CART_STORAGE_KEY, JSON.stringify(customerCart));
+    } catch (e) { /* ignore storage quota errors */ }
+}
+
+function reconcileCustomerCartWithDb() {
+    if (!Array.isArray(db.products) || db.products.length === 0 || customerCart.length === 0) return;
+    let changed = false;
+    const nextCart = [];
+    for (const item of customerCart) {
+        const prod = db.products.find(p => p.id === item.id);
+        if (!prod) {
+            changed = true;
+            continue;
+        }
+        const avail = getVariantStock(prod, item.color, item.size);
+        if (avail <= 0) {
+            changed = true;
+            continue;
+        }
+        const cappedQty = Math.min(item.qty, avail);
+        const latestPrice = parseFloat(prod.price) || item.price;
+        if (cappedQty !== item.qty || latestPrice !== item.price || prod.title !== item.title) {
+            changed = true;
+        }
+        nextCart.push({
+            ...item,
+            title: prod.title || item.title,
+            price: latestPrice,
+            qty: cappedQty
+        });
+    }
+    if (changed) {
+        customerCart = nextCart;
+        saveCustomerCart();
+    }
+}
+
 let currentPortal = "customer";
 let currentLanguage = localStorage.getItem("clothing_store_lang") || "en";
 let activeAdminPanel = "admin-dashboard";
-let customerCart = [];
+let customerCart = loadCustomerCart();
 let posCart = [];
 let appliedCheckoutCoupon = null;
 
@@ -1559,6 +1621,7 @@ cartOverlay.addEventListener("click", () => {
 });
 
 function updateCustomerCartUI() {
+    saveCustomerCart();
     const totalQty = customerCart.reduce((sum, item) => sum + item.qty, 0);
     document.getElementById("cart-badge-count").textContent = totalQty;
 
@@ -5584,6 +5647,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     // Load the shared store snapshot automatically on every fresh browser/device.
     // Configure the public URL + publishable/anon key above for fresh browsers.
     await autoPullCloudOnStartup();
+    reconcileCustomerCartWithDb();
     setupFiltersSidebar();
 
     // Security fix: ?admin opens the login modal instead of bypassing authentication
