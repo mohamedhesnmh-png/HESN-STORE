@@ -134,6 +134,13 @@
                             </div>
                         </div>
                     </div>
+                    <div class="filter-group-inline">
+                        <h3 data-i18n="filter_availability">Availability</h3>
+                        <label class="filter-instock-toggle" for="filter-in-stock-only">
+                            <input type="checkbox" id="filter-in-stock-only">
+                            <span data-i18n="filter_in_stock_only">In Stock Only</span>
+                        </label>
+                    </div>
                 </div>
             </div>
 
@@ -248,6 +255,7 @@
                                 <option value="7d" data-i18n="dash_period_7d">Last 7 Days</option>
                                 <option value="30d" data-i18n="dash_period_30d">Last 30 Days</option>
                             </select>
+                            <button type="button" class="btn btn-secondary" id="toggle-payment-breakdown-btn" data-i18n="dash_payment_breakdown_btn" style="padding:0.5rem 1rem; font-size:0.88rem;">Payment Breakdown</button>
                             <button type="button" class="btn btn-secondary" id="toggle-dash-customize-btn" data-i18n="dash_customize_btn" style="padding:0.5rem 1rem; font-size:0.88rem;">Customize Dashboard</button>
                         </div>
                     </div>
@@ -352,6 +360,48 @@
                             </div>
                             <div class="metric-value" id="dashboard-active-products">0</div>
                             <div class="metric-change" id="dashboard-low-stock" data-i18n="metric_products_sub">0 low-stock alerts</div>
+                        </div>
+                    </div>
+
+                    <!-- Income Breakdown by Payment Method (hidden by default) -->
+                    <div class="analytics-card" id="dash-payment-breakdown-card" style="display:none; margin-bottom: 1.5rem;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; margin-bottom: 1rem;">
+                            <h3 data-i18n="income_by_payment_title" style="margin-bottom: 0;">Income by Payment Method</h3>
+                            <button type="button" class="btn btn-secondary" id="hide-payment-breakdown-btn" style="padding:0.25rem 0.65rem; font-size:0.8rem;" aria-label="Hide">✕</button>
+                        </div>
+                        <div class="metrics-grid metrics-grid-4" id="dash-payment-breakdown" style="margin-bottom: 0;">
+                            <div class="metric-card" style="padding: 1rem; border-radius: 14px;">
+                                <div class="metric-header">
+                                    <span data-i18n="pay_cash">Cash</span>
+                                    <span style="font-size: 1.15rem;">💵</span>
+                                </div>
+                                <div class="metric-value" id="pay-total-cash" style="font-size: 1.35rem;">0.00</div>
+                                <div class="metric-change" id="pay-count-cash">0</div>
+                            </div>
+                            <div class="metric-card" style="padding: 1rem; border-radius: 14px;">
+                                <div class="metric-header">
+                                    <span data-i18n="pay_vodafone">Vodafone Cash</span>
+                                    <span style="font-size: 1.15rem;">📱</span>
+                                </div>
+                                <div class="metric-value" id="pay-total-vodafone" style="font-size: 1.35rem;">0.00</div>
+                                <div class="metric-change" id="pay-count-vodafone">0</div>
+                            </div>
+                            <div class="metric-card" style="padding: 1rem; border-radius: 14px;">
+                                <div class="metric-header">
+                                    <span data-i18n="pay_instapay">InstaPay</span>
+                                    <span style="font-size: 1.15rem;">⚡</span>
+                                </div>
+                                <div class="metric-value" id="pay-total-instapay" style="font-size: 1.35rem;">0.00</div>
+                                <div class="metric-change" id="pay-count-instapay">0</div>
+                            </div>
+                            <div class="metric-card" style="padding: 1rem; border-radius: 14px;">
+                                <div class="metric-header">
+                                    <span data-i18n="pay_card">Visa / Card</span>
+                                    <span style="font-size: 1.15rem;">💳</span>
+                                </div>
+                                <div class="metric-value" id="pay-total-card" style="font-size: 1.35rem;">0.00</div>
+                                <div class="metric-change" id="pay-count-card">0</div>
+                            </div>
                         </div>
                     </div>
 
@@ -811,6 +861,12 @@
                                 <label><input type="checkbox" id="ck-allow-pickup" checked> <span data-i18n="ck_allow_pickup">Allow Store Pick Up</span></label>
                                 <label><input type="checkbox" id="ck-require-address" checked> <span data-i18n="ck_require_address">Require Delivery Address</span></label>
                             </div>
+
+                            <details class="gov-fees-details" open>
+                                <summary data-i18n="ck_gov_fees_title">Governorate Delivery Prices (Damietta &amp; All Governorates)</summary>
+                                <p class="gov-fees-hint" data-i18n="ck_gov_fees_hint">Set a custom delivery price per governorate. Leave blank to use the default Delivery Price above.</p>
+                                <div id="ck-governorate-fees-grid" class="gov-fees-grid"></div>
+                            </details>
 
                             <h3 data-i18n="ck_payment_section" style="margin-top:0.5rem;">Payment Methods</h3>
                             <div class="form-checkbox-group" style="margin-bottom:0.85rem;">
@@ -1324,6 +1380,12 @@ alter table store_state disable row level security;</pre>
                 <svg viewBox="0 0 24 24" width="24" height="24"><line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2"/><line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2"/></svg>
             </button>
         </div>
+        <div class="cart-free-shipping-bar" id="cart-free-shipping-bar" style="display:none;">
+            <div class="cart-free-shipping-text" id="cart-free-shipping-text"></div>
+            <div class="cart-free-shipping-track">
+                <div class="cart-free-shipping-fill" id="cart-free-shipping-fill" style="width:0%;"></div>
+            </div>
+        </div>
         <div class="cart-drawer-items" id="cart-drawer-items-list">
             <!-- Dynamic shopping cart items -->
         </div>
@@ -1366,8 +1428,11 @@ alter table store_state disable row level security;</pre>
                     <p id="qv-product-desc">Product detailed description goes here.</p>
                     
                     <div class="qv-selection-group">
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.6rem;">
-                            <label data-i18n="select_size" style="margin-bottom:0;">Select Size</label>
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.6rem;">
+                            <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                                <label data-i18n="select_size" style="margin-bottom:0;">Select Size</label>
+                                <span id="qv-recommended-size-badge" class="qv-rec-size-badge" style="display:none;"></span>
+                            </div>
                             <button type="button" class="size-guide-link" id="qv-size-guide-btn" data-i18n="size_guide_btn">Size Guide</button>
                         </div>
                         <div class="qv-options-grid" id="qv-sizes-container"></div>
@@ -1382,7 +1447,10 @@ alter table store_state disable row level security;</pre>
                         <strong id="qv-product-stock" style="color:var(--warning);">Low Stock</strong>
                     </div>
 
-                    <button class="btn btn-primary btn-block" id="qv-add-to-cart-btn" data-i18n="add_to_bag">Add to Shopping Bag</button>
+                    <div class="qv-actions-row">
+                        <button class="btn btn-primary" id="qv-add-to-cart-btn" data-i18n="add_to_bag">Add to Shopping Bag</button>
+                        <button class="btn btn-buy-now" id="qv-buy-now-btn" data-i18n="buy_now_btn">Buy Now</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1487,6 +1555,10 @@ alter table store_state disable row level security;</pre>
                     </div>
                 </div>
                 <div class="form-group" id="checkout-address-group">
+                    <div class="form-group" id="checkout-governorate-group" style="margin-bottom:0.85rem;">
+                        <label id="checkout-governorate-label" for="checkout-governorate" data-i18n="label_governorate">Governorate</label>
+                        <select id="checkout-governorate" required></select>
+                    </div>
                     <label id="checkout-address-label" for="checkout-address" data-i18n="label_delivery_address">Delivery Address</label>
                     <textarea id="checkout-address" rows="2" placeholder="Apartment, Street Name, District, City" data-i18n-placeholder="placeholder_address"></textarea>
                 </div>

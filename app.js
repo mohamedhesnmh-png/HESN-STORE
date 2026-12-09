@@ -471,13 +471,13 @@ function hasEnoughStockForItems(items) {
 }
 
 // ---- UNIFIED FINANCIAL CALCULATION (ZERO CONFLICT ACROSS CART, CHECKOUT, POS & RECEIPT) ----
-function computeOrderFinancials(items, deliveryType = "Delivery", discountAmount = 0, paymentMethod = "") {
+function computeOrderFinancials(items, deliveryType = "Delivery", discountAmount = 0, paymentMethod = "", governorate = "") {
     const subtotal = items.reduce((sum, item) => sum + ((parseFloat(item.price) || 0) * (parseInt(item.qty, 10) || 0)), 0);
     const discount = Math.min(subtotal, Math.max(0, parseFloat(discountAmount) || 0));
     const taxable = Math.max(0, subtotal - discount);
     const taxRate = Math.max(0, parseFloat(db.settings && db.settings.taxRate) || 0);
     const tax = taxable * (taxRate / 100);
-    const deliveryFee = deliveryType === "POS" ? 0 : calcDeliveryFee(subtotal, deliveryType);
+    const deliveryFee = deliveryType === "POS" ? 0 : calcDeliveryFee(subtotal, deliveryType, governorate);
     const codFee = (subtotal > 0 && deliveryType === "Delivery" && paymentMethod === "COD") ? getDeliveryConfig().codFee : 0;
     const total = taxable + tax + deliveryFee + codFee;
     const totalCost = items.reduce((sum, item) => {
@@ -634,6 +634,7 @@ let activeFilters = {
     colors: [],
     maxPrice: 5000,
     maxPriceUserSet: false,
+    inStockOnly: false,
     sort: "featured"
 };
 
@@ -800,6 +801,18 @@ function syncApplication() {
     document.title = `${db.settings.storeName || DEFAULT_STORE_NAME}`;
     const posTaxLbl = document.getElementById("pos-tax-label");
     if (posTaxLbl) posTaxLbl.textContent = `${db.settings.taxRate || 0}%`;
+
+    const inStockToggle = document.getElementById("filter-in-stock-only");
+    if (inStockToggle) {
+        inStockToggle.checked = Boolean(activeFilters.inStockOnly);
+        if (!inStockToggle.dataset.bound) {
+            inStockToggle.dataset.bound = "1";
+            inStockToggle.addEventListener("change", (e) => {
+                activeFilters.inStockOnly = e.target.checked;
+                renderStorefrontProducts();
+            });
+        }
+    }
 
     const ceiling = getCatalogPriceCeiling();
     if (!activeFilters.maxPriceUserSet || activeFilters.maxPrice > ceiling) {
@@ -1117,6 +1130,18 @@ function setupFiltersSidebar() {
         }).join("");
     }
 
+    const inStockToggle = document.getElementById("filter-in-stock-only");
+    if (inStockToggle) {
+        inStockToggle.checked = Boolean(activeFilters.inStockOnly);
+        if (!inStockToggle.dataset.bound) {
+            inStockToggle.dataset.bound = "1";
+            inStockToggle.addEventListener("change", (e) => {
+                activeFilters.inStockOnly = e.target.checked;
+                renderStorefrontProducts();
+            });
+        }
+    }
+
     const ceiling = getCatalogPriceCeiling();
     const priceSlider = document.getElementById("price-slider");
     const priceSliderVal = document.getElementById("price-slider-val");
@@ -1170,10 +1195,13 @@ if (clearFiltersBtn) {
         activeFilters.colors = [];
         activeFilters.maxPrice = ceiling;
         activeFilters.maxPriceUserSet = false;
+        activeFilters.inStockOnly = false;
         activeFilters.sort = "featured";
 
         if (searchInput) searchInput.value = "";
         if (sortSelect) sortSelect.value = "featured";
+        const inStockToggle = document.getElementById("filter-in-stock-only");
+        if (inStockToggle) inStockToggle.checked = false;
         const priceSlider = document.getElementById("price-slider");
         if (priceSlider) { priceSlider.max = ceiling; priceSlider.value = ceiling; }
         const priceSliderVal = document.getElementById("price-slider-val");
@@ -1213,6 +1241,7 @@ function renderStorefrontProducts() {
         if (activeFilters.maxPriceUserSet && p.price > activeFilters.maxPrice) return false;
         if (activeFilters.sizes.length > 0 && !p.sizes.some(s => activeFilters.sizes.includes(s))) return false;
         if (activeFilters.colors.length > 0 && !p.colors.some(c => activeFilters.colors.includes(c))) return false;
+        if (activeFilters.inStockOnly && getTotalStock(p) <= 0) return false;
         return true;
     });
 
@@ -1379,6 +1408,9 @@ function updateFilterTagsUI(ceiling) {
     if (activeFilters.maxPriceUserSet && activeFilters.maxPrice < ceiling) {
         tags.push(`${isAr ? "الحد الأقصى" : "Max"}: ${activeFilters.maxPrice} ${getCurrencySymbol()}`);
     }
+    if (activeFilters.inStockOnly) {
+        tags.push(isAr ? "المتوفر فقط" : "In Stock Only");
+    }
 
     if (tags.length === 0) {
         container.style.display = "none";
@@ -1419,6 +1451,22 @@ function calculateRecommendedSize(weightKg, heightCm) {
     return SIZE_GUIDE_ORDER[Math.max(wIdx, hIdx)];
 }
 
+const RECOMMENDED_SIZE_KEY = "hesn_recommended_size";
+
+function getSavedRecommendedSize() {
+    try {
+        return localStorage.getItem(RECOMMENDED_SIZE_KEY) || "";
+    } catch (_) {
+        return "";
+    }
+}
+
+function saveRecommendedSize(size) {
+    try {
+        if (size) localStorage.setItem(RECOMMENDED_SIZE_KEY, size);
+    } catch (_) { /* ignore */ }
+}
+
 const sgCalcForm = document.getElementById("sg-calc-form");
 if (sgCalcForm) {
     sgCalcForm.addEventListener("submit", (e) => {
@@ -1429,6 +1477,7 @@ if (sgCalcForm) {
         if (!resultEl || Number.isNaN(weight) || Number.isNaN(height) || weight <= 0 || height <= 0) return;
 
         const size = calculateRecommendedSize(weight, height);
+        saveRecommendedSize(size);
         const isAr = currentLanguage === "ar";
 
         document.querySelectorAll("#sg-size-table tbody tr").forEach(tr => {
@@ -1490,7 +1539,20 @@ window.openProductQuickview = function(productId) {
     selectedQvColor = (defColor && getColorStock(product, defColor) > 0)
         ? defColor
         : (product.colors.find(c => getColorStock(product, c) > 0) || defColor);
-    selectedQvSize = product.sizes.find(s => getVariantStock(product, selectedQvColor, s) > 0) || product.sizes[0] || null;
+    const recSize = getSavedRecommendedSize();
+    const recBadge = document.getElementById("qv-recommended-size-badge");
+    if (recBadge) {
+        if (recSize && Array.isArray(product.sizes) && product.sizes.includes(recSize)) {
+            recBadge.style.display = "inline-flex";
+            recBadge.textContent = currentLanguage === "ar" ? `مقاسك المقترح: ${recSize}` : `Recommended: ${recSize}`;
+        } else {
+            recBadge.style.display = "none";
+        }
+    }
+    const recAvailable = recSize && product.sizes.includes(recSize) && getVariantStock(product, selectedQvColor, recSize) > 0;
+    selectedQvSize = recAvailable
+        ? recSize
+        : (product.sizes.find(s => getVariantStock(product, selectedQvColor, s) > 0) || product.sizes[0] || null);
 
     document.getElementById("qv-product-category").textContent = translateCategory(product.category);
     document.getElementById("qv-product-title").textContent = product.title;
@@ -1556,6 +1618,7 @@ function updateQvVariantStockUI() {
     }
 
     const cartBtn = document.getElementById("qv-add-to-cart-btn");
+    const buyNowBtn = document.getElementById("qv-buy-now-btn");
     if (cartBtn) {
         if (vStock === 0) {
             cartBtn.disabled = true;
@@ -1564,6 +1627,10 @@ function updateQvVariantStockUI() {
             cartBtn.disabled = false;
             cartBtn.textContent = (TRANSLATIONS[currentLanguage] && TRANSLATIONS[currentLanguage].add_to_bag) || "Add to Shopping Bag";
         }
+    }
+    if (buyNowBtn) {
+        buyNowBtn.disabled = vStock === 0;
+        buyNowBtn.textContent = (TRANSLATIONS[currentLanguage] && TRANSLATIONS[currentLanguage].buy_now_btn) || (currentLanguage === "ar" ? "اشترِ الآن" : "Buy Now");
     }
 }
 
@@ -1777,17 +1844,19 @@ function closeQvLightbox() {
     });
 })();
 
-document.getElementById("qv-add-to-cart-btn").addEventListener("click", () => {
-    if (!selectedQvProduct) return;
+/** Add the currently selected Quick View variant to the customer cart. */
+function addSelectedQvToCart({ allowIfAlreadyInCart = false } = {}) {
+    if (!selectedQvProduct) return false;
     const availStock = getVariantStock(selectedQvProduct, selectedQvColor, selectedQvSize);
     if (availStock === 0) {
         showToast(currentLanguage === "ar" ? "هذا اللون والمقاس غير متوفر حالياً!" : "This color & size is out of stock!", "danger");
-        return;
+        return false;
     }
     const inCart = getCartQtyForVariant(customerCart, selectedQvProduct.id, selectedQvColor, selectedQvSize);
     if (inCart >= availStock) {
+        if (allowIfAlreadyInCart && inCart > 0) return true;
         showToast(currentLanguage === "ar" ? `وصلت للحد الأقصى المتاح (${availStock})` : `Maximum available quantity reached (${availStock}).`, "danger");
-        return;
+        return false;
     }
 
     const existing = customerCart.find(item =>
@@ -1811,11 +1880,27 @@ document.getElementById("qv-add-to-cart-btn").addEventListener("click", () => {
             customImageColor: selectedQvProduct.customImageColor || ""
         });
     }
+    return true;
+}
 
+document.getElementById("qv-add-to-cart-btn").addEventListener("click", () => {
+    if (!addSelectedQvToCart()) return;
     document.getElementById("product-quickview-modal").classList.remove("active");
     showToast(currentLanguage === "ar" ? `تمت إضافة ${selectedQvProduct.title} للسلة` : `${selectedQvProduct.title} added to cart`);
     updateCustomerCartUI();
+    cartDrawer.classList.add("active");
+    cartOverlay.classList.add("active");
 });
+
+const qvBuyNowBtn = document.getElementById("qv-buy-now-btn");
+if (qvBuyNowBtn) {
+    qvBuyNowBtn.addEventListener("click", () => {
+        if (!addSelectedQvToCart({ allowIfAlreadyInCart: true })) return;
+        document.getElementById("product-quickview-modal").classList.remove("active");
+        updateCustomerCartUI();
+        openCustomerCheckoutModal();
+    });
+}
 
 // 9. CLIENT SHOPPING CART CONTROLLER (REAL PRODUCT PHOTOS + UNIFIED TAX)
 const cartDrawer = document.getElementById("cart-drawer");
@@ -1845,6 +1930,29 @@ function updateCustomerCartUI() {
         const prod = db.products.find(p => p.id === item.id);
         const realImg = prod ? (getColorImgs(prod, item.color)[0] || prod.imageUrl || "") : "";
         const preset = getProductGradientPreset(item);
+        const sizeOpts = prod && Array.isArray(prod.sizes) && prod.sizes.length ? prod.sizes : [item.size];
+        const colorOpts = prod && Array.isArray(prod.colors) && prod.colors.length ? prod.colors : [item.color];
+        const variantControlsHtml = prod ? `
+            <div class="cart-variant-edit-row">
+                <select class="cart-variant-select" aria-label="${currentLanguage === "ar" ? "المقاس" : "Size"}" onchange="updateCustomerCartVariant(${idx}, 'size', this.value)">
+                    ${sizeOpts.map(s => {
+                        const st = getVariantStock(prod, item.color, s);
+                        const disabledAttr = (st === 0 && s !== item.size) ? "disabled" : "";
+                        const label = (st === 0 && s !== item.size) ? `${s} (${currentLanguage === "ar" ? "نفد" : "Out"})` : s;
+                        return `<option value="${escapeHtml(s)}" ${s === item.size ? "selected" : ""} ${disabledAttr}>${escapeHtml(label)}</option>`;
+                    }).join("")}
+                </select>
+                <select class="cart-variant-select" aria-label="${currentLanguage === "ar" ? "اللون" : "Color"}" onchange="updateCustomerCartVariant(${idx}, 'color', this.value)">
+                    ${colorOpts.map(c => {
+                        const st = getVariantStock(prod, c, item.size);
+                        const disabledAttr = (st === 0 && c !== item.color) ? "disabled" : "";
+                        const label = (st === 0 && c !== item.color) ? `${c} (${currentLanguage === "ar" ? "نفد" : "Out"})` : c;
+                        return `<option value="${escapeHtml(c)}" ${c === item.color ? "selected" : ""} ${disabledAttr}>${escapeHtml(label)}</option>`;
+                    }).join("")}
+                </select>
+            </div>
+        ` : `<div class="cart-item-variants">${currentLanguage === "ar" ? "المقاس" : "Size"}: ${escapeHtml(item.size)} | ${currentLanguage === "ar" ? "اللون" : "Color"}: ${escapeHtml(item.color)}</div>`;
+
         return `
             <div class="cart-item">
                 <button class="cart-item-remove-btn" onclick="removeCustomerCartItem(${idx})">&times;</button>
@@ -1856,7 +1964,7 @@ function updateCustomerCartUI() {
                 </div>
                 <div class="cart-item-details">
                     <h4 class="cart-item-title">${escapeHtml(item.title)}</h4>
-                    <div class="cart-item-variants">${currentLanguage === "ar" ? "المقاس" : "Size"}: ${escapeHtml(item.size)} | ${currentLanguage === "ar" ? "اللون" : "Color"}: ${escapeHtml(item.color)}</div>
+                    ${variantControlsHtml}
                     <div class="cart-item-bottom">
                         <div class="qty-controller">
                             <button class="qty-btn" onclick="adjustCustomerCartQty(${idx}, -1)">-</button>
@@ -1870,7 +1978,34 @@ function updateCustomerCartUI() {
         `;
     }).join("");
 
-    const fin = computeOrderFinancials(customerCart, "Delivery", 0);
+    const savedGov = (loadSavedCustomerProfile && loadSavedCustomerProfile()?.governorate) || "Damietta";
+    const fin = computeOrderFinancials(customerCart, "Delivery", 0, "", savedGov);
+    const cfg = getDeliveryConfig();
+    const freeBar = document.getElementById("cart-free-shipping-bar");
+    const freeText = document.getElementById("cart-free-shipping-text");
+    const freeFill = document.getElementById("cart-free-shipping-fill");
+    if (freeBar && freeText && freeFill) {
+        if (cfg.freeDeliveryThreshold > 0 && customerCart.length > 0) {
+            freeBar.style.display = "block";
+            const remaining = Math.max(0, cfg.freeDeliveryThreshold - fin.subtotal);
+            const pct = Math.min(100, Math.round((fin.subtotal / cfg.freeDeliveryThreshold) * 100));
+            freeFill.style.width = `${pct}%`;
+            if (remaining > 0) {
+                freeText.classList.remove("unlocked");
+                freeText.textContent = currentLanguage === "ar"
+                    ? `أضف ${formatPrice(remaining)} للحصول على شحن مجاني!`
+                    : `Add ${formatPrice(remaining)} more for FREE shipping!`;
+            } else {
+                freeText.classList.add("unlocked");
+                freeText.textContent = currentLanguage === "ar"
+                    ? "✓ مبروك! حصلت على شحن مجاني"
+                    : "✓ Congrats! You unlocked FREE shipping";
+            }
+        } else {
+            freeBar.style.display = "none";
+        }
+    }
+
     document.getElementById("cart-subtotal").textContent = formatPrice(fin.subtotal);
     const taxLine = document.getElementById("cart-tax-line");
     const taxLbl = document.getElementById("cart-tax-label");
@@ -1884,12 +2019,56 @@ function updateCustomerCartUI() {
             taxLine.style.display = "none";
         }
     }
-    document.getElementById("cart-delivery").textContent = formatPrice(fin.deliveryFee);
+    const cartDeliveryEl = document.getElementById("cart-delivery");
+    if (cartDeliveryEl) {
+        if (customerCart.length > 0 && fin.deliveryFee === 0) {
+            cartDeliveryEl.textContent = currentLanguage === "ar" ? "مجاناً" : "Free";
+            cartDeliveryEl.style.color = "var(--success)";
+            cartDeliveryEl.style.fontWeight = "700";
+        } else {
+            cartDeliveryEl.textContent = formatPrice(fin.deliveryFee);
+            cartDeliveryEl.style.color = "";
+            cartDeliveryEl.style.fontWeight = "";
+        }
+    }
     document.getElementById("cart-grand-total").textContent = formatPrice(fin.total);
 
     const checkoutBtn = document.getElementById("cart-checkout-btn");
     checkoutBtn.disabled = customerCart.length === 0;
 }
+
+window.updateCustomerCartVariant = function(idx, field, value) {
+    const item = customerCart[idx];
+    if (!item) return;
+    const prod = db.products.find(p => p.id === item.id);
+    if (!prod) return;
+
+    const nextSize = field === "size" ? value : item.size;
+    const nextColor = field === "color" ? value : item.color;
+    const avail = getVariantStock(prod, nextColor, nextSize);
+    if (avail === 0) {
+        showToast(currentLanguage === "ar" ? "هذا اللون والمقاس غير متوفر حالياً!" : "This color & size is out of stock!", "danger");
+        updateCustomerCartUI();
+        return;
+    }
+
+    const dupIdx = customerCart.findIndex((other, i) =>
+        i !== idx && other.id === item.id && other.size === nextSize && other.color === nextColor
+    );
+    if (dupIdx !== -1) {
+        const mergedQty = Math.min(avail, customerCart[dupIdx].qty + item.qty);
+        customerCart[dupIdx].qty = mergedQty;
+        customerCart.splice(idx, 1);
+    } else {
+        item.size = nextSize;
+        item.color = nextColor;
+        if (item.qty > avail) {
+            item.qty = avail;
+            showToast(currentLanguage === "ar" ? `تم تعديل الكمية للحد المتاح (${avail})` : `Quantity adjusted to available stock (${avail})`, "warning");
+        }
+    }
+    updateCustomerCartUI();
+};
 
 window.adjustCustomerCartQty = function(idx, offset) {
     const item = customerCart[idx];
@@ -1922,17 +2101,26 @@ function calculateCouponDiscount(subtotal, coupon) {
 function updateCheckoutModalTotals() {
     const deliverySelect = document.getElementById("checkout-delivery-type");
     const deliveryType = deliverySelect ? deliverySelect.value : "Delivery";
+    const govSelect = document.getElementById("checkout-governorate");
+    const governorate = govSelect ? govSelect.value : "Damietta";
     const selectedPayRadio = document.querySelector('input[name="checkout-payment-method"]:checked');
     const paymentMethod = selectedPayRadio ? selectedPayRadio.value : "COD";
     const subtotalRaw = customerCart.reduce((sum, item) => sum + (item.price * item.qty), 0);
     const couponDiscount = calculateCouponDiscount(subtotalRaw, appliedCheckoutCoupon);
-    const fin = computeOrderFinancials(customerCart, deliveryType, couponDiscount, paymentMethod);
+    const fin = computeOrderFinancials(customerCart, deliveryType, couponDiscount, paymentMethod, governorate);
     const cfg = getDeliveryConfig();
 
     const addrGroup = document.getElementById("checkout-address-group");
     const addrInput = document.getElementById("checkout-address");
     if (addrGroup) addrGroup.style.display = deliveryType === "Delivery" ? "block" : "none";
     if (addrInput) addrInput.required = (deliveryType === "Delivery" && cfg.requireAddress);
+    if (govSelect) govSelect.required = (deliveryType === "Delivery");
+
+    const deliveryBase = (cfg.deliveryOptionLabel && cfg.deliveryOptionLabel.trim()) || getCheckoutDefaultText("opt_delivery");
+    const optDeliv = document.getElementById("checkout-opt-delivery");
+    if (optDeliv && deliveryType === "Delivery") {
+        optDeliv.textContent = formatDeliveryOptionText(deliveryBase, getGovernorateDeliveryFee(governorate, cfg));
+    }
 
     const setText = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
     setText("ck-sum-subtotal", formatPrice(fin.subtotal));
@@ -1999,9 +2187,41 @@ function updateCheckoutPhoneFeedback() {
     }
 }
 
+const CUSTOMER_PROFILE_STORAGE_KEY = "hesn_customer_profile";
+
+function loadSavedCustomerProfile() {
+    try {
+        const raw = localStorage.getItem(CUSTOMER_PROFILE_STORAGE_KEY);
+        return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+        return null;
+    }
+}
+
+function saveCustomerProfile(profile) {
+    try {
+        localStorage.setItem(CUSTOMER_PROFILE_STORAGE_KEY, JSON.stringify(profile));
+    } catch (_) { /* ignore storage quota errors */ }
+}
+
 const checkoutPhoneEl = document.getElementById("checkout-phone");
 if (checkoutPhoneEl) {
-    checkoutPhoneEl.addEventListener("input", updateCheckoutPhoneFeedback);
+    checkoutPhoneEl.addEventListener("input", () => {
+        updateCheckoutPhoneFeedback();
+        const raw = checkoutPhoneEl.value.trim();
+        const res = validateEgyptianMobile(raw);
+        if (res.valid && Array.isArray(db.customers)) {
+            const matched = db.customers.find(c => c.phone === res.normalized);
+            if (matched) {
+                const nameEl = document.getElementById("checkout-name");
+                const addrEl = document.getElementById("checkout-address");
+                if (nameEl && !nameEl.value.trim() && matched.name) nameEl.value = matched.name;
+                if (addrEl && !addrEl.value.trim() && matched.address && matched.address !== "Store Pick Up") {
+                    addrEl.value = matched.address;
+                }
+            }
+        }
+    });
 }
 
 const applyCouponBtn = document.getElementById("checkout-apply-coupon-btn");
@@ -2049,7 +2269,7 @@ if (applyCouponBtn) {
     });
 }
 
-document.getElementById("cart-checkout-btn").addEventListener("click", () => {
+function openCustomerCheckoutModal() {
     cartDrawer.classList.remove("active");
     cartOverlay.classList.remove("active");
     appliedCheckoutCoupon = null;
@@ -2060,12 +2280,38 @@ document.getElementById("cart-checkout-btn").addEventListener("click", () => {
     if (cFb) cFb.style.display = "none";
     if (pFb) pFb.style.display = "none";
 
+    const saved = loadSavedCustomerProfile();
+    renderCheckoutGovernorates(saved && saved.governorate ? saved.governorate : "Damietta");
+    if (saved) {
+        const nameEl = document.getElementById("checkout-name");
+        const phoneEl = document.getElementById("checkout-phone");
+        const addrEl = document.getElementById("checkout-address");
+        const delivEl = document.getElementById("checkout-delivery-type");
+        const govEl = document.getElementById("checkout-governorate");
+        if (nameEl && !nameEl.value.trim() && saved.name) nameEl.value = saved.name;
+        if (phoneEl && !phoneEl.value.trim() && saved.phone) {
+            phoneEl.value = saved.phone;
+            updateCheckoutPhoneFeedback();
+        }
+        if (addrEl && !addrEl.value.trim() && saved.address) addrEl.value = saved.address;
+        if (delivEl && saved.deliveryType) delivEl.value = saved.deliveryType;
+        if (govEl && saved.governorate) govEl.value = saved.governorate;
+        if (saved.paymentMethod) {
+            const payRadio = document.querySelector(`input[name="checkout-payment-method"][value="${saved.paymentMethod}"]`);
+            if (payRadio && !payRadio.disabled) payRadio.checked = true;
+        }
+    }
+
     applyCheckoutSettings();
     updateCheckoutModalTotals();
     document.getElementById("customer-checkout-modal").classList.add("active");
-});
+}
+
+document.getElementById("cart-checkout-btn").addEventListener("click", openCustomerCheckoutModal);
 
 document.getElementById("checkout-delivery-type").addEventListener("change", updateCheckoutModalTotals);
+const checkoutGovEl = document.getElementById("checkout-governorate");
+if (checkoutGovEl) checkoutGovEl.addEventListener("change", updateCheckoutModalTotals);
 
 function formatWhatsAppNumber(raw) {
     let digits = normalizeDigits(raw || "").replace(/\D/g, "");
@@ -2091,6 +2337,7 @@ function buildWhatsAppConfirmationUrl(order) {
         `كود التأكيد: ${order.verificationCode || ""}`,
         `الاسم: ${order.customer.name}`,
         `الموبايل: ${order.customer.phone}`,
+        ...(order.governorate ? [`المحافظة: ${getGovernorateLabel(order.governorate)}`] : []),
         `العنوان: ${order.customer.address}`,
         `طريقة الدفع: ${translatePaymentMethod(order.paymentMethod || "COD")}`,
         ...(order.paymentRef ? [`مرجع التحويل: ${order.paymentRef}`] : []),
@@ -2103,6 +2350,7 @@ function buildWhatsAppConfirmationUrl(order) {
         `Verification Code: ${order.verificationCode || ""}`,
         `Name: ${order.customer.name}`,
         `Phone: ${order.customer.phone}`,
+        ...(order.governorate ? [`Governorate: ${getGovernorateLabel(order.governorate)}`] : []),
         `Address: ${order.customer.address}`,
         `Payment Method: ${translatePaymentMethod(order.paymentMethod || "COD")}`,
         ...(order.paymentRef ? [`Transfer Ref: ${order.paymentRef}`] : []),
@@ -2154,15 +2402,17 @@ document.getElementById("checkout-shipping-form").addEventListener("submit", (e)
     const cfg = getDeliveryConfig();
     const name = document.getElementById("checkout-name").value.trim();
     const deliveryType = document.getElementById("checkout-delivery-type").value;
+    const governorate = deliveryType === "Delivery" ? (document.getElementById("checkout-governorate")?.value || "Damietta") : "";
     const address = deliveryType === "Delivery" ? document.getElementById("checkout-address").value.trim() : "Store Pick Up";
 
     let customer = db.customers.find(c => c.phone === finalPhone);
     if (!customer) {
-        customer = { id: `cust-${Date.now()}`, name, phone: finalPhone, address };
+        customer = { id: `cust-${Date.now()}`, name, phone: finalPhone, address, ...(governorate ? { governorate } : {}) };
         db.customers.push(customer);
     } else {
         customer.name = name || customer.name;
         if (deliveryType === "Delivery" && address) customer.address = address;
+        if (governorate) customer.governorate = governorate;
     }
 
     const subtotalRaw = customerCart.reduce((sum, item) => sum + (item.price * item.qty), 0);
@@ -2170,7 +2420,7 @@ document.getElementById("checkout-shipping-form").addEventListener("submit", (e)
     const verificationCode = `VER-${Math.floor(1000 + Math.random() * 9000)}`;
     const selectedPayRadio = document.querySelector('input[name="checkout-payment-method"]:checked');
     const paymentMethod = selectedPayRadio ? selectedPayRadio.value : "COD";
-    const fin = computeOrderFinancials(customerCart, deliveryType, couponDiscount, paymentMethod);
+    const fin = computeOrderFinancials(customerCart, deliveryType, couponDiscount, paymentMethod, governorate);
     const paymentRefInput = document.getElementById("checkout-payment-ref");
     const paymentRef = (paymentMethod === "InstaPay" || paymentMethod === "VodafoneCash") && paymentRefInput
         ? paymentRefInput.value.trim()
@@ -2181,6 +2431,7 @@ document.getElementById("checkout-shipping-form").addEventListener("submit", (e)
         date: new Date().toISOString(),
         customer: { ...customer },
         type: deliveryType,
+        ...(governorate ? { governorate } : {}),
         paymentMethod,
         ...(paymentRef ? { paymentRef } : {}),
         couponCode: appliedCheckoutCoupon ? appliedCheckoutCoupon.code : "",
@@ -2195,11 +2446,20 @@ document.getElementById("checkout-shipping-form").addEventListener("submit", (e)
         verificationCode,
         phoneCarrier: phoneRes.valid ? phoneRes.carrier : "",
         phoneVerified: false,
+        paid: false,
         returns: [],
         status: "Pending"
     };
 
     db.orders.unshift(newOrder);
+    saveCustomerProfile({
+        name,
+        phone: finalPhone,
+        address: deliveryType === "Delivery" ? address : ((loadSavedCustomerProfile() && loadSavedCustomerProfile().address) || ""),
+        deliveryType,
+        governorate: governorate || ((loadSavedCustomerProfile() && loadSavedCustomerProfile().governorate) || "Damietta"),
+        paymentMethod
+    });
     customerCart = [];
     appliedCheckoutCoupon = null;
     saveDatabase();
@@ -2431,6 +2691,27 @@ if (toggleDashCustomBtn) {
     });
 }
 
+const togglePayBreakdownBtn = document.getElementById("toggle-payment-breakdown-btn");
+const hidePayBreakdownBtn = document.getElementById("hide-payment-breakdown-btn");
+function setPaymentBreakdownVisible(visible) {
+    const card = document.getElementById("dash-payment-breakdown-card");
+    if (card) card.style.display = visible ? "block" : "none";
+    if (togglePayBreakdownBtn) {
+        togglePayBreakdownBtn.classList.toggle("btn-primary", visible);
+        togglePayBreakdownBtn.classList.toggle("btn-secondary", !visible);
+    }
+}
+if (togglePayBreakdownBtn) {
+    togglePayBreakdownBtn.addEventListener("click", () => {
+        const card = document.getElementById("dash-payment-breakdown-card");
+        const isHidden = !card || card.style.display === "none";
+        setPaymentBreakdownVisible(isHidden);
+    });
+}
+if (hidePayBreakdownBtn) {
+    hidePayBreakdownBtn.addEventListener("click", () => setPaymentBreakdownVisible(false));
+}
+
 const saveDashBtn = document.getElementById("save-dash-settings-btn");
 if (saveDashBtn) {
     saveDashBtn.addEventListener("click", () => {
@@ -2484,10 +2765,11 @@ function updateAdminDashboard() {
     const periodOrders = filterOrdersByPeriod(db.orders, cfg.period);
     const activeOrders = periodOrders.filter(o => o.status !== "Cancelled");
     const fulfilledOrders = activeOrders.filter(o => isFulfilledOrderStatus(o.status));
+    const paidOrders = activeOrders.filter(o => isOrderPaid(o));
 
-    const totalRev = fulfilledOrders.reduce((sum, o) => sum + (parseFloat(o.total) || 0), 0);
-    const totalNetSales = fulfilledOrders.reduce((sum, o) => sum + Math.max(0, (parseFloat(o.subtotal) || 0) - (parseFloat(o.discount) || 0)), 0);
-    const totalProfit = fulfilledOrders.reduce((sum, o) => sum + getOrderNetProfit(o), 0);
+    const totalRev = paidOrders.reduce((sum, o) => sum + (parseFloat(o.total) || 0), 0);
+    const totalNetSales = paidOrders.reduce((sum, o) => sum + Math.max(0, (parseFloat(o.subtotal) || 0) - (parseFloat(o.discount) || 0)), 0);
+    const totalProfit = paidOrders.reduce((sum, o) => sum + getOrderNetProfit(o), 0);
     const marginPct = totalNetSales > 0 ? Math.round((totalProfit / totalNetSales) * 100) : 0;
 
     document.getElementById("dashboard-total-revenue").textContent = formatPrice(totalRev);
@@ -2500,6 +2782,29 @@ function updateAdminDashboard() {
 
     const completedOrdersEl = document.getElementById("dashboard-completed-orders");
     if (completedOrdersEl) completedOrdersEl.textContent = fulfilledOrders.length;
+
+    const payBuckets = {
+        cash: { total: 0, count: 0 },
+        vodafone: { total: 0, count: 0 },
+        instapay: { total: 0, count: 0 },
+        card: { total: 0, count: 0 }
+    };
+    paidOrders.forEach(o => {
+        const amt = parseFloat(o.total) || 0;
+        const m = o.paymentMethod || "Cash";
+        const key = m === "VodafoneCash" ? "vodafone"
+            : (m === "InstaPay" ? "instapay"
+            : (m === "Card" ? "card" : "cash"));
+        payBuckets[key].total += amt;
+        payBuckets[key].count += 1;
+    });
+    const isArDash = currentLanguage === "ar";
+    [["cash", "cash"], ["vodafone", "vodafone"], ["instapay", "instapay"], ["card", "card"]].forEach(([key, suffix]) => {
+        const totEl = document.getElementById(`pay-total-${suffix}`);
+        const cntEl = document.getElementById(`pay-count-${suffix}`);
+        if (totEl) totEl.textContent = formatPrice(payBuckets[key].total);
+        if (cntEl) cntEl.textContent = isArDash ? `${payBuckets[key].count} طلب` : `${payBuckets[key].count} orders`;
+    });
 
     const allPendingCount = db.orders.filter(o => o.status === "Pending").length;
     const pendingBadge = document.getElementById("pending-orders-badge");
@@ -2531,7 +2836,7 @@ function renderSalesTrendChart(daysCount = 7) {
         const date = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
         const dateStr = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
         const totalAmount = db.orders
-            .filter(o => isFulfilledOrderStatus(o.status) && new Date(o.date).toDateString() === date.toDateString())
+            .filter(o => isOrderPaid(o) && new Date(o.date).toDateString() === date.toDateString())
             .reduce((sum, o) => sum + o.total, 0);
         dailySales.push({ label: dateStr, amount: totalAmount });
     }
@@ -2598,6 +2903,10 @@ if (clearOrdersBtn) {
 
 const ORDER_STAGES = ["Accepted", "Prepared", "Delivered"];
 function isFulfilledOrderStatus(status) { return status === "Delivered" || status === "Completed"; }
+function isOrderPaid(order) {
+    if (!order || order.status === "Cancelled") return false;
+    return order.paid !== undefined ? Boolean(order.paid) : isFulfilledOrderStatus(order.status);
+}
 function hasDeductedStockStatus(status) { return ["Accepted", "Prepared", "Delivered", "Completed"].includes(status); }
 
 function getOrderBadgeClass(status) {
@@ -2679,6 +2988,23 @@ window.toggleOrderPhoneVerified = function(orderId) {
     saveDatabase();
 };
 
+window.toggleOrderPaid = function(orderId) {
+    const order = db.orders.find(o => o.id === orderId);
+    if (!order) return;
+    order.paid = !isOrderPaid(order);
+    saveDatabase();
+};
+
+window.setOrderPaymentMethod = function(orderId, method) {
+    const order = db.orders.find(o => o.id === orderId);
+    if (!order) return;
+    order.paymentMethod = method;
+    saveDatabase();
+    showToast(currentLanguage === "ar"
+        ? `تم تحديث طريقة الدفع للطلب #${orderId}: ${translatePaymentMethod(method)}`
+        : `Order #${orderId} payment method set to ${translatePaymentMethod(method)}`);
+};
+
 function buildOrderActionButtons(o) {
     const isAr = currentLanguage === "ar";
     const returnBtn = hasDeductedStockStatus(o.status)
@@ -2750,13 +3076,27 @@ function renderAdminOrdersList() {
         const waDirectLink = custWaUrl
             ? `<a href="${escapeHtml(custWaUrl)}" target="_blank" rel="noopener" class="stage-step-btn done" style="font-size:0.68rem; text-decoration:none;" title="WhatsApp">WhatsApp</a>`
             : "";
-        const verBadge = (o.verificationCode || waDirectLink)
+        const paid = isOrderPaid(o);
+        const curPayMethod = o.paymentMethod || "Cash";
+        const payMethodSelect = o.status !== "Cancelled"
+            ? `<select onchange="setOrderPaymentMethod('${o.id}', this.value)" title="${currentLanguage === "ar" ? "طريقة الدفع" : "Payment Method"}" style="font-size:0.68rem; padding:0.18rem 0.35rem; border-radius:8px; border:1px solid var(--border-color); background:var(--bg-base); color:var(--text-primary); font-weight:600; cursor:pointer;">
+                    ${["Cash", "VodafoneCash", "InstaPay", "Card", "COD"].map(m => `<option value="${m}" ${curPayMethod === m ? "selected" : ""}>${escapeHtml(translatePaymentMethod(m))}</option>`).join("")}
+               </select>`
+            : "";
+        const paidBtn = o.status !== "Cancelled"
+            ? `<button type="button" onclick="toggleOrderPaid('${o.id}')" class="stage-step-btn ${paid ? 'done' : ''}" style="font-size:0.68rem;">
+                    ${paid ? (currentLanguage === "ar" ? "✓ مدفوع" : "✓ Paid") : (currentLanguage === "ar" ? "غير مدفوع" : "Unpaid")}
+                </button>`
+            : "";
+        const verBadge = (o.verificationCode || waDirectLink || paidBtn)
             ? `<div style="margin-top:0.25rem; display:flex; align-items:center; gap:0.3rem; flex-wrap:wrap;">
                 ${o.verificationCode ? `<code style="font-size:0.72rem; background:var(--bg-base); padding:0.1rem 0.35rem; border-radius:4px;">${escapeHtml(o.verificationCode)}</code>
                 <button type="button" onclick="toggleOrderPhoneVerified('${o.id}')" class="stage-step-btn ${o.phoneVerified ? 'done' : ''}" style="font-size:0.68rem;">
                     ${o.phoneVerified ? (currentLanguage === "ar" ? "✓ رقم مؤكد" : "✓ Verified") : (currentLanguage === "ar" ? "تأكيد الرقم" : "Verify #")}
                 </button>` : ""}
                 ${waDirectLink}
+                ${paidBtn}
+                ${payMethodSelect}
                </div>`
             : "";
         const payTag = o.paymentMethod ? `<div style="font-size:0.74rem; color:var(--text-muted); margin-top:0.2rem;">${escapeHtml(translatePaymentMethod(o.paymentMethod))}${o.paymentRef ? ` · <span dir="ltr">${escapeHtml(o.paymentRef)}</span>` : ""}</div>` : "";
@@ -3351,6 +3691,7 @@ document.getElementById("pos-checkout-btn").addEventListener("click", () => {
         deliveryFee: 0,
         total: fin.total,
         totalCost: fin.totalCost,
+        paid: true,
         returns: [],
         status: "Completed"
     };
@@ -4849,13 +5190,102 @@ const CHECKOUT_TEXT_FIELDS = [
     { key: "successMessage", inputId: "ck-success-msg", i18nKey: "ck_default_success" }
 ];
 
+const EGYPT_GOVERNORATES = [
+    { key: "Damietta", en: "Damietta", ar: "دمياط" },
+    { key: "Cairo", en: "Cairo", ar: "القاهرة" },
+    { key: "Giza", en: "Giza", ar: "الجيزة" },
+    { key: "Alexandria", en: "Alexandria", ar: "الإسكندرية" },
+    { key: "Dakahlia", en: "Dakahlia", ar: "الدقهلية" },
+    { key: "Port Said", en: "Port Said", ar: "بورسعيد" },
+    { key: "Ismailia", en: "Ismailia", ar: "الإسماعيلية" },
+    { key: "Suez", en: "Suez", ar: "السويس" },
+    { key: "Sharqia", en: "Sharqia", ar: "الشرقية" },
+    { key: "Gharbia", en: "Gharbia", ar: "الغربية" },
+    { key: "Qalyubia", en: "Qalyubia", ar: "القليوبية" },
+    { key: "Monufia", en: "Monufia", ar: "المنوفية" },
+    { key: "Beheira", en: "Beheira", ar: "البحيرة" },
+    { key: "Kafr El Sheikh", en: "Kafr El Sheikh", ar: "كفر الشيخ" },
+    { key: "Fayoum", en: "Fayoum", ar: "الفيوم" },
+    { key: "Beni Suef", en: "Beni Suef", ar: "بني سويف" },
+    { key: "Minya", en: "Minya", ar: "المنيا" },
+    { key: "Assiut", en: "Assiut", ar: "أسيوط" },
+    { key: "Sohag", en: "Sohag", ar: "سوهاج" },
+    { key: "Qena", en: "Qena", ar: "قنا" },
+    { key: "Luxor", en: "Luxor", ar: "الأقصر" },
+    { key: "Aswan", en: "Aswan", ar: "أسوان" },
+    { key: "Red Sea", en: "Red Sea", ar: "البحر الأحمر" },
+    { key: "Matrouh", en: "Matrouh", ar: "مطروح" },
+    { key: "New Valley", en: "New Valley", ar: "الوادي الجديد" },
+    { key: "North Sinai", en: "North Sinai", ar: "شمال سيناء" },
+    { key: "South Sinai", en: "South Sinai", ar: "جنوب سيناء" }
+];
+
+function getGovernorateLabel(govKey) {
+    const found = EGYPT_GOVERNORATES.find(g => g.key === govKey);
+    if (!found) return govKey || "";
+    return currentLanguage === "ar" ? found.ar : found.en;
+}
+
+function getGovernorateDeliveryFee(governorate, cfg = getDeliveryConfig()) {
+    if (governorate && cfg.governorateFees && Object.prototype.hasOwnProperty.call(cfg.governorateFees, governorate)) {
+        const custom = parseFloat(cfg.governorateFees[governorate]);
+        if (!Number.isNaN(custom) && custom >= 0) return custom;
+    }
+    return cfg.deliveryFee;
+}
+
+function renderGovernorateFeesInputs(govFees = {}, defaultFee = 50) {
+    const grid = document.getElementById("ck-governorate-fees-grid");
+    if (!grid) return;
+    const isAr = currentLanguage === "ar";
+    const defLabel = isAr ? `افتراضي (${defaultFee})` : `Default (${defaultFee})`;
+    grid.innerHTML = EGYPT_GOVERNORATES.map(g => {
+        const hasVal = govFees && Object.prototype.hasOwnProperty.call(govFees, g.key) && govFees[g.key] !== "" && govFees[g.key] !== null && govFees[g.key] !== undefined;
+        const val = hasVal ? govFees[g.key] : "";
+        const label = isAr ? g.ar : g.en;
+        const isDamietta = g.key === "Damietta";
+        return `
+            <div class="gov-fee-item ${isDamietta ? "is-damietta" : ""}">
+                <label for="ck-gov-fee-${g.key.replace(/\s+/g, "-")}">${escapeHtml(label)}${isDamietta ? (isAr ? " ★" : " ★") : ""}</label>
+                <input type="number" class="ck-gov-fee-input" id="ck-gov-fee-${g.key.replace(/\s+/g, "-")}" data-gov="${escapeHtml(g.key)}" min="0" step="0.01" value="${escapeHtml(String(val))}" placeholder="${escapeHtml(defLabel)}">
+            </div>
+        `;
+    }).join("");
+}
+
+function renderCheckoutGovernorates(preferredGov = "Damietta") {
+    const sel = document.getElementById("checkout-governorate");
+    if (!sel) return;
+    const cfg = getDeliveryConfig();
+    const isAr = currentLanguage === "ar";
+    const currentVal = sel.value || preferredGov || "Damietta";
+    sel.innerHTML = EGYPT_GOVERNORATES.map(g => {
+        const fee = getGovernorateDeliveryFee(g.key, cfg);
+        const feeTxt = fee > 0 ? formatPrice(fee) : (isAr ? "مجاناً" : "Free");
+        const label = isAr ? g.ar : g.en;
+        return `<option value="${escapeHtml(g.key)}">${escapeHtml(label)} (${escapeHtml(feeTxt)})</option>`;
+    }).join("");
+    if (EGYPT_GOVERNORATES.some(g => g.key === currentVal)) {
+        sel.value = currentVal;
+    } else {
+        sel.value = "Damietta";
+    }
+}
+
 function getDeliveryConfig() {
     const c = (db.settings && db.settings.checkout) || {};
     const parsedFee = parseFloat(c.deliveryFee);
     const parsedFree = parseFloat(c.freeDeliveryThreshold);
     const parsedCodFee = parseFloat(c.codFee);
+    const rawGovFees = (c.governorateFees && typeof c.governorateFees === "object") ? c.governorateFees : {};
+    const governorateFees = {};
+    Object.keys(rawGovFees).forEach(k => {
+        const v = parseFloat(rawGovFees[k]);
+        if (!Number.isNaN(v) && v >= 0) governorateFees[k] = v;
+    });
     return {
         deliveryFee: (c.deliveryFee !== undefined && c.deliveryFee !== "" && !Number.isNaN(parsedFee)) ? Math.max(0, parsedFee) : 50,
+        governorateFees,
         freeDeliveryThreshold: (c.freeDeliveryThreshold !== undefined && c.freeDeliveryThreshold !== "" && !Number.isNaN(parsedFree)) ? Math.max(0, parsedFree) : 0,
         codFee: (c.codFee !== undefined && c.codFee !== "" && !Number.isNaN(parsedCodFee)) ? Math.max(0, parsedCodFee) : 10,
         allowPickup: c.allowPickup !== undefined ? Boolean(c.allowPickup) : true,
@@ -4878,11 +5308,11 @@ function getDeliveryConfig() {
     };
 }
 
-function calcDeliveryFee(subtotal, deliveryType = "Delivery") {
+function calcDeliveryFee(subtotal, deliveryType = "Delivery", governorate = "") {
     if (subtotal <= 0 || deliveryType !== "Delivery") return 0;
     const cfg = getDeliveryConfig();
     if (cfg.freeDeliveryThreshold > 0 && subtotal >= cfg.freeDeliveryThreshold) return 0;
-    return cfg.deliveryFee;
+    return getGovernorateDeliveryFee(governorate, cfg);
 }
 
 function getCheckoutDefaultText(i18nKey) {
@@ -5042,10 +5472,22 @@ if (ckPaymentDetailsEl) {
         if (!btn) return;
         const val = btn.getAttribute("data-copy-val") || "";
         if (!val) return;
+        const notifyCopied = () => {
+            showToast(getCheckoutDefaultText("copied_toast") || (currentLanguage === "ar" ? "تم النسخ!" : "Copied!"));
+        };
         if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(val).then(() => {
-                showToast(getCheckoutDefaultText("copied_toast") || (currentLanguage === "ar" ? "تم النسخ!" : "Copied!"));
-            }).catch(() => {});
+            navigator.clipboard.writeText(val).then(notifyCopied).catch(() => {});
+        } else {
+            const ta = document.createElement("textarea");
+            ta.value = val;
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                if (document.execCommand("copy")) notifyCopied();
+            } catch (_) { /* ignore */ }
+            document.body.removeChild(ta);
         }
     });
 }
@@ -5088,6 +5530,7 @@ function fillCheckoutSettingsInputs() {
     set("ck-delivery-fee", cfg.deliveryFee);
     set("ck-free-above", cfg.freeDeliveryThreshold);
     set("ck-cod-fee", cfg.codFee);
+    renderGovernorateFeesInputs(cfg.governorateFees, cfg.deliveryFee);
     const allowEl = document.getElementById("ck-allow-pickup");
     if (allowEl) allowEl.checked = cfg.allowPickup;
     const reqEl = document.getElementById("ck-require-address");
@@ -5134,8 +5577,18 @@ if (saveCheckoutBtn) {
             showToast(currentLanguage === "ar" ? "يجب تفعيل طريقة دفع واحدة على الأقل" : "Please enable at least one payment method.", "danger");
             return;
         }
+        const governorateFees = {};
+        document.querySelectorAll(".ck-gov-fee-input").forEach(inp => {
+            const gov = inp.getAttribute("data-gov");
+            const raw = inp.value.trim();
+            if (gov && raw !== "") {
+                const v = parseFloat(raw);
+                if (!Number.isNaN(v) && v >= 0) governorateFees[gov] = v;
+            }
+        });
         const checkout = {
             deliveryFee: Number.isNaN(parsedFee) ? 0 : Math.max(0, parsedFee),
+            governorateFees,
             freeDeliveryThreshold: Number.isNaN(parsedFree) ? 0 : Math.max(0, parsedFree),
             codFee: Number.isNaN(parsedCodFee) ? 10 : Math.max(0, parsedCodFee),
             allowPickup: Boolean(document.getElementById("ck-allow-pickup")?.checked),
@@ -5571,6 +6024,9 @@ const TRANSLATIONS = {
         hero_cta: "Shop Collection",
         browse_categories: "Browse Categories",
         filter_toggle_btn: "Filters",
+        filter_availability: "Availability",
+        filter_in_stock_only: "In Stock Only",
+        buy_now_btn: "Buy Now",
         sort_featured: "Sort: Featured",
         sort_newest: "Newest First",
         sort_price_asc: "Price: Low to High",
@@ -5618,11 +6074,13 @@ const TRANSLATIONS = {
         sf_reset_btn: "Reset Texts to Default",
         sf_preview_title: "Live Customer Page Preview",
         dash_overview: "Dashboard Overview",
+        income_by_payment_title: "Income by Payment Method",
         dash_period_all: "All Time",
         dash_period_today: "Today",
         dash_period_7d: "Last 7 Days",
         dash_period_30d: "Last 30 Days",
         dash_customize_btn: "Customize Dashboard",
+        dash_payment_breakdown_btn: "Payment Breakdown",
         dash_customize_title: "Control Dashboard Items",
         dash_visible_widgets: "Visible Sections",
         dash_chart_days: "Chart Range",
@@ -5759,6 +6217,7 @@ const TRANSLATIONS = {
         opt_delivery: "Home Delivery",
         opt_pickup: "Store Pick Up (Free)",
         label_delivery_address: "Delivery Address",
+        label_governorate: "Governorate",
         placeholder_address: "Apartment, Street Name, District, City",
         checkout_coupon_label: "Promo Code (Optional)",
         checkout_coupon_ph: "Enter coupon code...",
@@ -5793,7 +6252,9 @@ const TRANSLATIONS = {
         ck_default_success: "Order {id} placed successfully! Awaiting approval.",
         ck_editor_title: "Checkout Page & Delivery Settings",
         ck_delivery_section: "Delivery Fee & Options",
-        ck_delivery_fee: "Delivery Price",
+        ck_delivery_fee: "Default Delivery Price (Other Govs)",
+        ck_gov_fees_title: "Governorate Delivery Prices (Damietta & All Governorates)",
+        ck_gov_fees_hint: "Set a custom delivery price per governorate. Leave blank to use the default Delivery Price above.",
         ck_free_above: "Free Delivery Above (0 = Off)",
         ck_cod_fee: "Cash on Delivery Fee",
         cod_fee_label: "Cash on Delivery Fee",
@@ -5951,6 +6412,9 @@ const TRANSLATIONS = {
         hero_cta: "تسوق المجموعة",
         browse_categories: "تصفح الأقسام",
         filter_toggle_btn: "فلاتر البحث",
+        filter_availability: "التوفر",
+        filter_in_stock_only: "المتوفر فقط",
+        buy_now_btn: "اشترِ الآن",
         sort_featured: "الترتيب: المميزة",
         sort_newest: "الأحدث أولاً",
         sort_price_asc: "السعر: من الأقل للأعلى",
@@ -6008,11 +6472,13 @@ const TRANSLATIONS = {
         sf_reset_btn: "استعادة النصوص الافتراضية",
         sf_preview_title: "معاينة مباشرة لصفحة المشتري",
         dash_overview: "نظرة عامة على الإحصائيات",
+        income_by_payment_title: "تفصيل الدخل حسب طريقة الدفع",
         dash_period_all: "كل الأوقات",
         dash_period_today: "اليوم فقط",
         dash_period_7d: "آخر 7 أيام",
         dash_period_30d: "آخر 30 يوم",
         dash_customize_btn: "تخصيص لوحة القيادة",
+        dash_payment_breakdown_btn: "تفصيل طرق الدفع",
         dash_customize_title: "التحكم في عناصر لوحة القيادة",
         dash_visible_widgets: "الأقسام الظاهرة",
         dash_chart_days: "نطاق الرسم البياني",
@@ -6149,6 +6615,7 @@ const TRANSLATIONS = {
         opt_delivery: "توصيل للمنزل",
         opt_pickup: "استلام من المحل (مجاناً)",
         label_delivery_address: "عنوان التوصيل",
+        label_governorate: "المحافظة",
         placeholder_address: "الشقة، الشارع، المنطقة، المدينة",
         checkout_coupon_label: "كود خصم (اختياري)",
         checkout_coupon_ph: "أدخل كود الخصم...",
@@ -6183,7 +6650,9 @@ const TRANSLATIONS = {
         ck_default_success: "تم تسجيل الطلب {id} بنجاح! في انتظار المراجعة.",
         ck_editor_title: "إعدادات صفحة الدفع وسعر التوصيل",
         ck_delivery_section: "سعر الدليفري والخيارات",
-        ck_delivery_fee: "سعر الدليفري",
+        ck_delivery_fee: "سعر الدليفري الافتراضي (باقي المحافظات)",
+        ck_gov_fees_title: "أسعار الشحن حسب المحافظة (دمياط وباقي المحافظات)",
+        ck_gov_fees_hint: "حدد سعر شحن مخصص لكل محافظة. اترك الخانة فارغة لاستخدام السعر الافتراضي أعلاه.",
         ck_free_above: "توصيل مجاني للطلبات فوق (0 = غير مفعل)",
         ck_cod_fee: "رسوم الدفع عند الاستلام",
         cod_fee_label: "رسوم الدفع عند الاستلام",
