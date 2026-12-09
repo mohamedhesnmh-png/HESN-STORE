@@ -471,13 +471,13 @@ function hasEnoughStockForItems(items) {
 }
 
 // ---- UNIFIED FINANCIAL CALCULATION (ZERO CONFLICT ACROSS CART, CHECKOUT, POS & RECEIPT) ----
-function computeOrderFinancials(items, deliveryType = "Delivery", discountAmount = 0, paymentMethod = "", governorate = "") {
+function computeOrderFinancials(items, deliveryType = "Delivery", discountAmount = 0, paymentMethod = "", governorate = "", freeDelivery = false) {
     const subtotal = items.reduce((sum, item) => sum + ((parseFloat(item.price) || 0) * (parseInt(item.qty, 10) || 0)), 0);
     const discount = Math.min(subtotal, Math.max(0, parseFloat(discountAmount) || 0));
     const taxable = Math.max(0, subtotal - discount);
     const taxRate = Math.max(0, parseFloat(db.settings && db.settings.taxRate) || 0);
     const tax = taxable * (taxRate / 100);
-    const deliveryFee = deliveryType === "POS" ? 0 : calcDeliveryFee(subtotal, deliveryType, governorate);
+    const deliveryFee = (deliveryType === "POS" || freeDelivery) ? 0 : calcDeliveryFee(subtotal, deliveryType, governorate);
     const codFee = (subtotal > 0 && deliveryType === "Delivery" && paymentMethod === "COD") ? getDeliveryConfig().codFee : 0;
     const total = taxable + tax + deliveryFee + codFee;
     const totalCost = items.reduce((sum, item) => {
@@ -2091,9 +2091,16 @@ window.removeCustomerCartItem = function(idx) {
 };
 
 // 10. CUSTOMER CHECKOUT, COUPONS & REAL PHONE VERIFICATION
+function isCouponFreeDelivery(subtotal, coupon) {
+    if (!coupon || !coupon.active || coupon.type !== "free_delivery") return false;
+    if (coupon.minOrder && subtotal < coupon.minOrder) return false;
+    return true;
+}
+
 function calculateCouponDiscount(subtotal, coupon) {
     if (!coupon || !coupon.active) return 0;
     if (coupon.minOrder && subtotal < coupon.minOrder) return 0;
+    if (coupon.type === "free_delivery") return 0;
     if (coupon.type === "percent") return subtotal * (Math.min(100, coupon.value) / 100);
     return Math.min(subtotal, parseFloat(coupon.value) || 0);
 }
@@ -2107,7 +2114,8 @@ function updateCheckoutModalTotals() {
     const paymentMethod = selectedPayRadio ? selectedPayRadio.value : "COD";
     const subtotalRaw = customerCart.reduce((sum, item) => sum + (item.price * item.qty), 0);
     const couponDiscount = calculateCouponDiscount(subtotalRaw, appliedCheckoutCoupon);
-    const fin = computeOrderFinancials(customerCart, deliveryType, couponDiscount, paymentMethod, governorate);
+    const freeDeliveryByCoupon = isCouponFreeDelivery(subtotalRaw, appliedCheckoutCoupon);
+    const fin = computeOrderFinancials(customerCart, deliveryType, couponDiscount, paymentMethod, governorate, freeDeliveryByCoupon);
     const cfg = getDeliveryConfig();
 
     const addrGroup = document.getElementById("checkout-address-group");
@@ -2119,12 +2127,24 @@ function updateCheckoutModalTotals() {
     const deliveryBase = (cfg.deliveryOptionLabel && cfg.deliveryOptionLabel.trim()) || getCheckoutDefaultText("opt_delivery");
     const optDeliv = document.getElementById("checkout-opt-delivery");
     if (optDeliv && deliveryType === "Delivery") {
-        optDeliv.textContent = formatDeliveryOptionText(deliveryBase, getGovernorateDeliveryFee(governorate, cfg));
+        const effectiveFee = freeDeliveryByCoupon ? 0 : getGovernorateDeliveryFee(governorate, cfg);
+        optDeliv.textContent = formatDeliveryOptionText(deliveryBase, effectiveFee);
     }
 
     const setText = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
     setText("ck-sum-subtotal", formatPrice(fin.subtotal));
-    setText("ck-sum-delivery", formatPrice(fin.deliveryFee));
+    const ckDelivEl = document.getElementById("ck-sum-delivery");
+    if (ckDelivEl) {
+        if (fin.deliveryFee === 0) {
+            ckDelivEl.textContent = currentLanguage === "ar" ? "مجاناً" : "Free";
+            ckDelivEl.style.color = "var(--success)";
+            ckDelivEl.style.fontWeight = "700";
+        } else {
+            ckDelivEl.textContent = formatPrice(fin.deliveryFee);
+            ckDelivEl.style.color = "";
+            ckDelivEl.style.fontWeight = "";
+        }
+    }
     setText("ck-sum-total", formatPrice(fin.total));
 
     const codRow = document.getElementById("ck-sum-cod-row");
@@ -2260,9 +2280,15 @@ if (applyCouponBtn) {
             if (fb) {
                 fb.style.display = "block";
                 fb.style.color = "var(--success)";
-                fb.textContent = currentLanguage === "ar"
-                    ? `✓ تم تطبيق الخصم (${formatPrice(disc)})`
-                    : `✓ Coupon applied (-${formatPrice(disc)})`;
+                if (found.type === "free_delivery") {
+                    fb.textContent = currentLanguage === "ar"
+                        ? "✓ تم تطبيق كود التوصيل المجاني!"
+                        : "✓ Free delivery coupon applied!";
+                } else {
+                    fb.textContent = currentLanguage === "ar"
+                        ? `✓ تم تطبيق الخصم (${formatPrice(disc)})`
+                        : `✓ Coupon applied (-${formatPrice(disc)})`;
+                }
             }
         }
         updateCheckoutModalTotals();
@@ -2417,10 +2443,11 @@ document.getElementById("checkout-shipping-form").addEventListener("submit", (e)
 
     const subtotalRaw = customerCart.reduce((sum, item) => sum + (item.price * item.qty), 0);
     const couponDiscount = calculateCouponDiscount(subtotalRaw, appliedCheckoutCoupon);
+    const freeDeliveryByCoupon = isCouponFreeDelivery(subtotalRaw, appliedCheckoutCoupon);
     const verificationCode = `VER-${Math.floor(1000 + Math.random() * 9000)}`;
     const selectedPayRadio = document.querySelector('input[name="checkout-payment-method"]:checked');
     const paymentMethod = selectedPayRadio ? selectedPayRadio.value : "COD";
-    const fin = computeOrderFinancials(customerCart, deliveryType, couponDiscount, paymentMethod, governorate);
+    const fin = computeOrderFinancials(customerCart, deliveryType, couponDiscount, paymentMethod, governorate, freeDeliveryByCoupon);
     const paymentRefInput = document.getElementById("checkout-payment-ref");
     const paymentRef = (paymentMethod === "InstaPay" || paymentMethod === "VodafoneCash") && paymentRefInput
         ? paymentRefInput.value.trim()
@@ -4627,7 +4654,9 @@ function renderCouponsList() {
             <div>
                 <strong style="letter-spacing:1px; color:var(--primary);">${escapeHtml(c.code)}</strong>
                 <span style="margin:0 0.4rem; color:var(--text-secondary);">
-                    ${c.type === "percent" ? `${c.value}%` : formatPrice(c.value)}
+                    ${c.type === "free_delivery"
+                        ? (currentLanguage === "ar" ? "توصيل مجاني" : "Free Delivery")
+                        : (c.type === "percent" ? `${c.value}%` : formatPrice(c.value))}
                 </span>
                 ${c.minOrder > 0 ? `<small style="color:var(--text-muted);">(${currentLanguage === "ar" ? "حد أدنى" : "Min"}: ${formatPrice(c.minOrder)})</small>` : ""}
             </div>
@@ -4639,14 +4668,28 @@ function renderCouponsList() {
     `).join("");
 }
 
+const couponTypeSelectEl = document.getElementById("coupon-type-select");
+function syncCouponValueFieldVisibility() {
+    const valGroup = document.getElementById("coupon-value-group");
+    const valInput = document.getElementById("coupon-value-input");
+    if (!couponTypeSelectEl || !valGroup || !valInput) return;
+    const isFreeDeliv = couponTypeSelectEl.value === "free_delivery";
+    valGroup.style.display = isFreeDeliv ? "none" : "";
+    valInput.disabled = isFreeDeliv;
+}
+if (couponTypeSelectEl) {
+    couponTypeSelectEl.addEventListener("change", syncCouponValueFieldVisibility);
+    syncCouponValueFieldVisibility();
+}
+
 const addCouponBtn = document.getElementById("add-coupon-btn");
 if (addCouponBtn) {
     addCouponBtn.addEventListener("click", () => {
         const code = (document.getElementById("coupon-code-input").value || "").trim().toUpperCase().replace(/\s+/g, "");
         const type = document.getElementById("coupon-type-select").value;
-        const value = parseFloat(document.getElementById("coupon-value-input").value) || 0;
+        const value = type === "free_delivery" ? 0 : (parseFloat(document.getElementById("coupon-value-input").value) || 0);
         const minOrder = Math.max(0, parseFloat(document.getElementById("coupon-min-input").value) || 0);
-        if (!code || value <= 0) {
+        if (!code || (type !== "free_delivery" && value <= 0)) {
             showToast(currentLanguage === "ar" ? "أدخل كود وقيمة خصم صحيحة" : "Enter a valid coupon code and value", "danger");
             return;
         }
@@ -6170,6 +6213,7 @@ const TRANSLATIONS = {
         coupon_type_label: "Type",
         coupon_percent: "Percent (%)",
         coupon_fixed: "Fixed Amount",
+        coupon_free_delivery: "Free Delivery",
         coupon_value_label: "Value",
         coupon_min_label: "Min Order",
         coupon_add_btn: "+ Add Coupon",
@@ -6568,6 +6612,7 @@ const TRANSLATIONS = {
         coupon_type_label: "النوع",
         coupon_percent: "نسبة مئوية (%)",
         coupon_fixed: "مبلغ ثابت",
+        coupon_free_delivery: "توصيل مجاني",
         coupon_value_label: "القيمة",
         coupon_min_label: "حد أدنى للطلب",
         coupon_add_btn: "+ إضافة كوبون",
