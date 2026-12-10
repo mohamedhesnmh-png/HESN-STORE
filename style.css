@@ -40,11 +40,11 @@
 }
 
 body.dark-theme {
-    --bg-base: #000000;
-    --bg-surface: #0a0a0a;
-    --bg-card: rgba(12, 12, 12, 0.85);
-    --border-color: rgba(255, 255, 255, 0.1);
-    --text-primary: #ffffff;
+    --bg-base: #0b0f17;
+    --bg-surface: #121824;
+    --bg-card: rgba(20, 26, 38, 0.88);
+    --border-color: rgba(255, 255, 255, 0.11);
+    --text-primary: #f3f4f6;
     --text-secondary: #a1a1aa;
     --text-muted: #71717a;
     
@@ -56,9 +56,9 @@ body.dark-theme {
     --success-hover: hsl(150, 70%, 58%);
     --success-glow: rgba(52, 211, 153, 0.2);
 
-    --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.2);
-    --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.4);
-    --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.5);
+    --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.35);
+    --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.45);
+    --shadow-lg: 0 22px 54px rgba(0, 0, 0, 0.55);
 }
 
 /* RESET & BASE STYLES */
@@ -101,7 +101,7 @@ body {
 
 /* HEADER & NAVBAR */
 .main-header {
-    background-color: rgba(0, 0, 0, 0.85);
+    background-color: rgba(11, 15, 23, 0.85);
     backdrop-filter: var(--glass-blur);
     border-bottom: 1px solid var(--border-color);
     position: fixed;
@@ -484,7 +484,7 @@ main {
     width: 32px;
     height: 32px;
     border-radius: 50%;
-    border: 2px solid transparent;
+    border: 2px solid rgba(0, 0, 0, 0.2);
     cursor: pointer;
     position: relative;
     display: flex;
@@ -493,11 +493,16 @@ main {
     transition: all var(--transition-fast);
     box-shadow: inset 0 2px 4px rgba(0,0,0,0.12);
 }
+body.dark-theme .color-dot-btn {
+    border-color: rgba(255, 255, 255, 0.42);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), inset 0 2px 4px rgba(0,0,0,0.25);
+}
 .color-dot-btn:hover {
     transform: scale(1.1);
 }
 .color-dot-btn.active {
     border-color: var(--text-primary);
+    box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 4px var(--primary);
     transform: scale(1.1);
 }
 .color-dot-btn.active::after {
@@ -507,6 +512,22 @@ main {
     border-radius: 50%;
     background: white;
     box-shadow: 0 0 2px rgba(0,0,0,0.6);
+}
+.card-color-dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(0, 0, 0, 0.25);
+    cursor: pointer;
+    padding: 0;
+    transition: transform 0.15s, border-color 0.15s;
+}
+body.dark-theme .card-color-dot {
+    border-color: rgba(255, 255, 255, 0.48);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+.card-color-dot:hover {
+    transform: scale(1.15);
 }
 
 .price-range-slider input {
@@ -611,6 +632,9 @@ main {
     display: flex;
     align-items: center;
     justify-content: center;
+}
+body.dark-theme .product-card-image-area {
+    background: #1a2232;
 }
 .product-abstract-img {
     width: 100%;
@@ -2344,6 +2368,54 @@ body:not(.dark-theme) tr:hover td {
     color: var(--primary);
     text-decoration: underline;
 }
+.footer-brand-info {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+.footer-contact-info {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    flex-wrap: wrap;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+}
+.footer-contact-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+.footer-social-links {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+.social-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 1px solid var(--border-color);
+    background: var(--bg-base);
+    color: var(--text-secondary);
+    text-decoration: none;
+    transition: color var(--transition-fast), border-color var(--transition-fast), background-color var(--transition-fast), transform var(--transition-fast);
+}
+.social-link svg {
+    width: 18px;
+    height: 18px;
+    display: block;
+}
+.social-link:hover {
+    color: var(--primary);
+    border-color: var(--primary);
+    background: var(--primary-glow);
+    transform: translateY(-2px);
+}
 
 /* LOGOUT BUTTON IN ADMIN SIDEBAR */
 .logout-nav-item {
@@ -2523,6 +2595,10 @@ body.rtl .toast.danger {
     background: rgba(255,255,255,0.75);
     backdrop-filter: blur(6px);
     border-radius: 10px;
+}
+body.dark-theme .qv-thumbs {
+    background: rgba(18, 24, 36, 0.82);
+    border: 1px solid var(--border-color);
 }
 .qv-thumb {
     width: 52px;
@@ -2871,7 +2947,7 @@ input, select, textarea, button { max-width: 100%; }
     z-index: 1200;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-    background-color: rgba(17, 24, 39, 0.96);
+    background-color: rgba(11, 15, 23, 0.96);
   }
   body:not(.dark-theme) .main-header {
     background-color: rgba(255, 255, 255, 0.96);
@@ -3326,4 +3402,167 @@ img {
     width: 100%;
     padding: 0.35rem 0.5rem;
     font-size: 0.82rem;
+}
+
+/* =========================================================
+   DARK MODE POLISH — consistent surfaces, forms, tables & overlays
+   Appended intentionally so these rules override earlier patches.
+   ========================================================= */
+:root {
+    --field-bg: #ffffff;
+    --overlay-bg: rgba(15, 23, 42, 0.58);
+    --table-head-bg: #f3f4f6;
+    --table-row-hover: rgba(99, 102, 241, 0.055);
+    --focus-ring: rgba(99, 102, 241, 0.22);
+}
+
+body.dark-theme {
+    --field-bg: #0e1521;
+    --overlay-bg: rgba(0, 0, 0, 0.72);
+    --table-head-bg: #182233;
+    --table-row-hover: rgba(129, 140, 248, 0.09);
+    --focus-ring: rgba(129, 140, 248, 0.28);
+}
+
+body,
+.main-header,
+.search-bar-container,
+.product-card,
+.category-tab,
+.filter-panel,
+.cart-drawer,
+.modal-box,
+.quickview-modal-box,
+.admin-sidebar,
+.admin-content-area,
+.admin-view-panel,
+.toast {
+    transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+/* Form controls */
+body.dark-theme input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+body.dark-theme select,
+body.dark-theme textarea,
+body.dark-theme .form-control,
+body.dark-theme .search-bar-container {
+    background-color: var(--field-bg);
+    color: var(--text-primary);
+    border-color: var(--border-color);
+}
+
+body.dark-theme input::placeholder,
+body.dark-theme textarea::placeholder {
+    color: var(--text-muted);
+    opacity: 1;
+}
+
+body.dark-theme input:focus,
+body.dark-theme select:focus,
+body.dark-theme textarea:focus,
+body.dark-theme button:focus-visible,
+body.dark-theme a:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+body.dark-theme option {
+    background: var(--bg-surface);
+    color: var(--text-primary);
+}
+
+/* Common panels, popups and drawers */
+body.dark-theme .modal-box,
+body.dark-theme .quickview-modal-box,
+body.dark-theme .cart-drawer,
+body.dark-theme .filter-panel,
+body.dark-theme .dropdown-menu,
+body.dark-theme .dropdown-content,
+body.dark-theme .context-menu,
+body.dark-theme .popover,
+body.dark-theme .admin-sidebar {
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    border-color: var(--border-color);
+}
+
+body.dark-theme .modal-overlay {
+    background: var(--overlay-bg);
+}
+
+/* Tables */
+body.dark-theme table {
+    color: var(--text-primary);
+    border-color: var(--border-color);
+}
+
+body.dark-theme th,
+body.dark-theme .receipt-table th,
+body.dark-theme .variant-matrix-table th {
+    background: var(--table-head-bg);
+    color: var(--text-primary);
+    border-color: var(--border-color);
+}
+
+body.dark-theme td,
+body.dark-theme .receipt-table td,
+body.dark-theme .variant-matrix-table td {
+    color: var(--text-secondary);
+    border-color: var(--border-color);
+}
+
+body.dark-theme tbody tr:hover {
+    background: var(--table-row-hover);
+}
+
+/* Text and separators in admin/storefront components */
+body.dark-theme .admin-content-area,
+body.dark-theme .admin-view-panel,
+body.dark-theme .modal-box,
+body.dark-theme .quickview-modal-box,
+body.dark-theme .cart-drawer {
+    color: var(--text-primary);
+}
+
+body.dark-theme hr,
+body.dark-theme .divider,
+body.dark-theme .section-divider {
+    border-color: var(--border-color);
+}
+
+body.dark-theme .empty-state,
+body.dark-theme .muted,
+body.dark-theme .text-muted {
+    color: var(--text-muted);
+}
+
+/* Disabled controls remain visibly disabled without losing legibility */
+body.dark-theme button:disabled,
+body.dark-theme input:disabled,
+body.dark-theme select:disabled,
+body.dark-theme textarea:disabled {
+    opacity: 0.52;
+    cursor: not-allowed;
+}
+
+/* Keep branded/semantic buttons readable; don't flatten their accent colors. */
+body.dark-theme .btn-primary,
+body.dark-theme .primary-btn,
+body.dark-theme .cta-btn,
+body.dark-theme .btn-danger,
+body.dark-theme .btn-success,
+body.dark-theme .inventory-badge-pill {
+    color: #ffffff;
+}
+
+/* Respect reduced-motion preferences */
+@media (prefers-reduced-motion: reduce) {
+    body,
+    body * {
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+    }
 }

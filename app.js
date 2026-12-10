@@ -621,6 +621,17 @@ function reconcileCustomerCartWithDb() {
 
 let currentPortal = "customer";
 let currentLanguage = localStorage.getItem("clothing_store_lang") || "en";
+const THEME_STORAGE_KEY = "clothing_store_theme";
+
+function applySavedOrPreferredTheme() {
+    let savedTheme = null;
+    try {
+        savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+    } catch (e) { /* ignore */ }
+    const shouldUseDark = savedTheme === "dark";
+    document.body.classList.toggle("dark-theme", shouldUseDark);
+}
+applySavedOrPreferredTheme();
 let activeAdminPanel = "admin-dashboard";
 let customerCart = loadCustomerCart();
 let posCart = [];
@@ -1050,7 +1061,10 @@ document.querySelectorAll(".admin-nav .nav-item[data-target]").forEach(item => {
 });
 
 document.getElementById("theme-toggle").addEventListener("click", () => {
-    document.body.classList.toggle("dark-theme");
+    const isDark = document.body.classList.toggle("dark-theme");
+    try {
+        localStorage.setItem(THEME_STORAGE_KEY, isDark ? "dark" : "light");
+    } catch (e) { /* ignore */ }
     applyStorefrontContent();
     showToast(currentLanguage === "ar" ? "تم تبديل المظهر" : "Theme Toggled");
 });
@@ -1301,7 +1315,7 @@ function renderStorefrontProducts() {
             const encoded = encodeURIComponent(color);
             return `
                 <button class="card-color-dot" 
-                        style="background: ${hex}; width:16px; height:16px; border-radius:50%; border:2px solid var(--bg-surface); cursor:pointer; padding:0; transition:transform 0.15s;" 
+                        style="background: ${hex};" 
                         title="${escapeHtml(color)}${hasColorImg ? ' (Photo available)' : ''}"
                         onclick="switchCardColorImage(event, '${p.id}', decodeURIComponent('${encoded}'))"
                         onmouseenter="switchCardColorImage(event, '${p.id}', decodeURIComponent('${encoded}'))"></button>
@@ -4640,6 +4654,45 @@ document.getElementById("save-shop-settings").addEventListener("click", async ()
     showToast(currentLanguage === "ar" ? "تم حفظ إعدادات المحل بنجاح!" : "Store configurations saved.");
 });
 
+function normalizeSocialUrl(raw) {
+    const trimmed = String(raw || "").trim();
+    if (!trimmed) return "";
+    const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    return sanitizeHttpUrl(withScheme);
+}
+
+const saveSocialBtn = document.getElementById("save-social-settings");
+if (saveSocialBtn) {
+    saveSocialBtn.addEventListener("click", () => {
+        const fields = [
+            { key: "facebook", id: "setting-social-facebook", labelAr: "فيسبوك", labelEn: "Facebook" },
+            { key: "instagram", id: "setting-social-instagram", labelAr: "إنستجرام", labelEn: "Instagram" },
+            { key: "tiktok", id: "setting-social-tiktok", labelAr: "تيك توك", labelEn: "TikTok" }
+        ];
+        const socialLinks = {};
+        for (const f of fields) {
+            const raw = document.getElementById(f.id)?.value || "";
+            const clean = normalizeSocialUrl(raw);
+            if (raw.trim() && !clean) {
+                showToast(
+                    currentLanguage === "ar"
+                        ? `رابط ${f.labelAr} غير صالح`
+                        : `Invalid ${f.labelEn} URL`,
+                    "danger"
+                );
+                return;
+            }
+            socialLinks[f.key] = clean;
+        }
+        socialLinks.address = (document.getElementById("setting-social-address")?.value || "").trim();
+        socialLinks.phone = (document.getElementById("setting-social-phone")?.value || "").trim();
+        db.settings = { ...db.settings, socialLinks };
+        saveDatabase();
+        applyStorefrontAppearance();
+        showToast(currentLanguage === "ar" ? "تم حفظ روابط السوشيال ميديا بنجاح!" : "Social links saved.");
+    });
+}
+
 // ---- Coupons Manager ----
 function renderCouponsList() {
     const list = document.getElementById("admin-coupons-list");
@@ -4926,6 +4979,13 @@ function fillSettingsInputs() {
     set("sb-url-input", sb.url || "");
     set("sb-key-input", sb.key || "");
 
+    const social = db.settings.socialLinks || {};
+    set("setting-social-facebook", social.facebook || "");
+    set("setting-social-instagram", social.instagram || "");
+    set("setting-social-tiktok", social.tiktok || "");
+    set("setting-social-address", social.address || "");
+    set("setting-social-phone", social.phone || "");
+
     const src = db.settings.heroImage || "";
     heroDraft = { image: src, overlay: db.settings.heroOverlay !== undefined ? db.settings.heroOverlay : 100 };
     set("setting-hero-url", src && !src.startsWith("data:") ? src : "");
@@ -5058,6 +5118,63 @@ function applyStorefrontContent() {
             footerEmailEl.textContent = "";
             footerEmailEl.style.display = "none";
         }
+    }
+    applyFooterSocialLinks();
+}
+
+function applyFooterSocialLinks() {
+    const container = document.getElementById("footer-social-links");
+    if (!container) return;
+    const social = (db.settings && db.settings.socialLinks) || {};
+    const platforms = [
+        { key: "facebook", id: "footer-social-facebook" },
+        { key: "instagram", id: "footer-social-instagram" },
+        { key: "tiktok", id: "footer-social-tiktok" }
+    ];
+    let anyVisible = false;
+    platforms.forEach(({ key, id }) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const url = sanitizeHttpUrl(social[key] || "");
+        if (url) {
+            el.href = url;
+            el.style.display = "inline-flex";
+            anyVisible = true;
+        } else {
+            el.href = "#";
+            el.style.display = "none";
+        }
+    });
+    container.style.display = anyVisible ? "flex" : "none";
+
+    const contactWrap = document.getElementById("footer-contact-info");
+    const addrEl = document.getElementById("footer-store-address");
+    const phoneEl = document.getElementById("footer-store-phone");
+    const address = (social.address || "").trim();
+    const phone = (social.phone || "").trim();
+    if (addrEl) {
+        if (address) {
+            addrEl.textContent = `📍 ${address}`;
+            addrEl.style.display = "inline-flex";
+        } else {
+            addrEl.textContent = "";
+            addrEl.style.display = "none";
+        }
+    }
+    if (phoneEl) {
+        if (phone) {
+            const telHref = phone.replace(/[^\d+]/g, "");
+            phoneEl.href = telHref ? `tel:${telHref}` : "#";
+            phoneEl.textContent = `📞 ${phone}`;
+            phoneEl.style.display = "inline-flex";
+        } else {
+            phoneEl.href = "#";
+            phoneEl.textContent = "";
+            phoneEl.style.display = "none";
+        }
+    }
+    if (contactWrap) {
+        contactWrap.style.display = (address || phone) ? "flex" : "none";
     }
 }
 
@@ -6094,7 +6211,16 @@ const TRANSLATIONS = {
         menu_checkout: "Checkout Page",
         menu_whatsapp: "WhatsApp Messages",
         menu_receipt: "Invoice / Receipt",
+        menu_social: "Social Links",
         menu_settings: "Settings",
+        social_links_title: "Social Media Links",
+        social_links_desc: "Add your store's social media links to display them in the storefront footer. Leave any field empty to hide its icon.",
+        social_facebook_label: "Facebook URL",
+        social_instagram_label: "Instagram URL",
+        social_tiktok_label: "TikTok URL",
+        social_address_label: "Store Address",
+        social_phone_label: "Phone Number",
+        save_social_links: "Save Social Links",
         menu_logout: "Exit Admin Panel",
         storefront_editor_title: "Customer Page Name & Text",
         storefront_fields_title: "Edit Storefront Content",
@@ -6493,7 +6619,16 @@ const TRANSLATIONS = {
         menu_checkout: "صفحة الدفع والتوصيل",
         menu_whatsapp: "رسائل الواتساب",
         menu_receipt: "تعديل الفاتورة",
+        menu_social: "السوشيال ميديا",
         menu_settings: "الإعدادات",
+        social_links_title: "روابط السوشيال ميديا",
+        social_links_desc: "أضف روابط صفحات المتجر لتظهر أيقوناتها في أسفل الموقع. اترك أي حقل فارغاً لإخفاء أيقونته.",
+        social_facebook_label: "رابط فيسبوك",
+        social_instagram_label: "رابط إنستجرام",
+        social_tiktok_label: "رابط تيك توك",
+        social_address_label: "العنوان",
+        social_phone_label: "رقم الهاتف",
+        save_social_links: "حفظ الروابط",
         menu_logout: "الخروج من الإدارة",
         storefront_editor_title: "اسم ونصوص صفحة المشتري",
         storefront_fields_title: "تعديل محتوى صفحة المشتري",
