@@ -909,27 +909,37 @@ if (sidebarBackdrop) sidebarBackdrop.addEventListener("click", closeAdminMobileD
 function switchToPortal(portalName) {
     const custView = document.getElementById("customer-view");
     const adminView = document.getElementById("admin-view");
+    const lockedScreen = document.getElementById("admin-locked-screen");
     const searchContainer = document.getElementById("global-search-container");
     const cartToggleBtn = document.getElementById("cart-toggle-btn");
     const trackBtn = document.getElementById("track-order-btn");
+    const isAdminOnly = document.body.dataset.adminOnly === "true";
 
     if (portalName === "admin") {
         currentPortal = "admin";
-        custView.classList.add("hidden");
-        adminView.classList.remove("hidden");
+        if (custView) custView.classList.add("hidden");
+        if (lockedScreen) lockedScreen.classList.add("hidden");
+        if (adminView) adminView.classList.remove("hidden");
         if (searchContainer) searchContainer.style.display = "none";
         if (cartToggleBtn) cartToggleBtn.style.display = "none";
         if (trackBtn) trackBtn.style.display = "none";
         if (mobileMenuBtn) mobileMenuBtn.classList.add("visible-in-admin");
     } else {
         currentPortal = "customer";
-        adminView.classList.add("hidden");
-        custView.classList.remove("hidden");
-        if (searchContainer) searchContainer.style.display = "flex";
-        if (cartToggleBtn) cartToggleBtn.style.display = "flex";
-        if (trackBtn) trackBtn.style.display = "flex";
-        if (mobileMenuBtn) mobileMenuBtn.classList.remove("visible-in-admin");
-        closeAdminMobileDrawer();
+        if (adminView) adminView.classList.add("hidden");
+        if (isAdminOnly) {
+            if (lockedScreen) lockedScreen.classList.remove("hidden");
+            if (mobileMenuBtn) mobileMenuBtn.classList.remove("visible-in-admin");
+            closeAdminMobileDrawer();
+            openAdminLoginModal();
+        } else {
+            if (custView) custView.classList.remove("hidden");
+            if (searchContainer) searchContainer.style.display = "flex";
+            if (cartToggleBtn) cartToggleBtn.style.display = "flex";
+            if (trackBtn) trackBtn.style.display = "flex";
+            if (mobileMenuBtn) mobileMenuBtn.classList.remove("visible-in-admin");
+            closeAdminMobileDrawer();
+        }
     }
     syncApplication();
 }
@@ -987,10 +997,13 @@ function openAdminLoginModal() {
     setTimeout(() => input.focus(), 50);
 }
 
-document.getElementById("admin-login-trigger").addEventListener("click", (e) => {
-    e.preventDefault();
-    openAdminLoginModal();
-});
+const adminLoginTriggerEl = document.getElementById("admin-login-trigger");
+if (adminLoginTriggerEl) {
+    adminLoginTriggerEl.addEventListener("click", (e) => {
+        e.preventDefault();
+        openAdminLoginModal();
+    });
+}
 
 document.getElementById("admin-login-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -1138,7 +1151,7 @@ function setupFiltersSidebar() {
             return `
                 <button class="color-dot-btn ${isActive ? 'active' : ''}" 
                         style="background: ${hex};" 
-                        title="${escapeHtml(color)}"
+                        title="${escapeHtml(translateColor(color))}"
                         onclick="toggleFilterColor(decodeURIComponent('${encoded}'))"></button>
             `;
         }).join("");
@@ -1305,8 +1318,6 @@ function renderStorefrontProducts() {
 
         const oldPrice = parseFloat(p.oldPrice) || 0;
         const hasDiscount = oldPrice > p.price;
-        const discountPct = hasDiscount ? Math.round(((oldPrice - p.price) / oldPrice) * 100) : 0;
-        const discountBadgeHtml = hasDiscount ? `<span class="product-card-badge discount-badge">-${discountPct}%</span>` : "";
 
         const presetColors = getProductGradientPreset(p);
         const colorDotsHtml = (p.colors || []).map(color => {
@@ -1331,7 +1342,6 @@ function renderStorefrontProducts() {
         return `
             <div class="product-card" id="card-${p.id}">
                 ${leftBadgesStack}
-                ${discountBadgeHtml}
                 <div class="product-card-image-area" style="${initialImg2 ? 'cursor:pointer;' : ''}" onclick="cardToggleSecondImage(event, '${p.id}')" onmouseenter="cardShowSecondImage('${p.id}', true)" onmouseleave="cardShowSecondImage('${p.id}', false)">
                     ${initialImgSrc ? 
                         `<img id="card-img-${p.id}" src="${escapeHtml(initialImgSrc)}" data-img1="${escapeHtml(initialImgSrc)}" data-img2="${escapeHtml(initialImg2)}" data-showing="1" alt="${escapeHtml(p.title)}" style="width:100%; height:100%; object-fit:cover;">` :
@@ -1418,7 +1428,7 @@ function updateFilterTagsUI(ceiling) {
     if (activeFilters.category !== "all") tags.push(`${isAr ? "القسم" : "Category"}: ${translateCategory(activeFilters.category)}`);
     if (activeFilters.search) tags.push(`${isAr ? "بحث" : "Search"}: "${activeFilters.search}"`);
     activeFilters.sizes.forEach(s => tags.push(`${isAr ? "مقاس" : "Size"}: ${s}`));
-    activeFilters.colors.forEach(c => tags.push(`${isAr ? "لون" : "Color"}: ${c}`));
+    activeFilters.colors.forEach(c => tags.push(`${isAr ? "لون" : "Color"}: ${translateColor(c)}`));
     if (activeFilters.maxPriceUserSet && activeFilters.maxPrice < ceiling) {
         tags.push(`${isAr ? "الحد الأقصى" : "Max"}: ${activeFilters.maxPrice} ${getCurrencySymbol()}`);
     }
@@ -1572,9 +1582,11 @@ window.openProductQuickview = function(productId) {
     document.getElementById("qv-product-title").textContent = product.title;
     document.getElementById("qv-product-price").textContent = formatPrice(product.price);
     const oldEl = document.getElementById("qv-product-old-price");
+    const qvOldPrice = parseFloat(product.oldPrice) || 0;
+    const qvHasDiscount = qvOldPrice > product.price;
     if (oldEl) {
-        if ((parseFloat(product.oldPrice) || 0) > product.price) {
-            oldEl.textContent = formatPrice(product.oldPrice);
+        if (qvHasDiscount) {
+            oldEl.textContent = formatPrice(qvOldPrice);
             oldEl.style.display = "inline";
         } else {
             oldEl.style.display = "none";
@@ -1600,7 +1612,7 @@ window.openProductQuickview = function(productId) {
         return `
             <button class="color-dot-btn ${color === selectedQvColor ? 'active' : ''}" 
                     style="background: ${hex}; ${opacityStyle}" 
-                    title="${escapeHtml(color)}"
+                    title="${escapeHtml(translateColor(color))}"
                     onclick="selectQvColor(decodeURIComponent('${encoded}'))"></button>
         `;
     }).join("");
@@ -1897,14 +1909,17 @@ function addSelectedQvToCart({ allowIfAlreadyInCart = false } = {}) {
     return true;
 }
 
-document.getElementById("qv-add-to-cart-btn").addEventListener("click", () => {
-    if (!addSelectedQvToCart()) return;
-    document.getElementById("product-quickview-modal").classList.remove("active");
-    showToast(currentLanguage === "ar" ? `تمت إضافة ${selectedQvProduct.title} للسلة` : `${selectedQvProduct.title} added to cart`);
-    updateCustomerCartUI();
-    cartDrawer.classList.add("active");
-    cartOverlay.classList.add("active");
-});
+const qvAddBtn = document.getElementById("qv-add-to-cart-btn");
+if (qvAddBtn) {
+    qvAddBtn.addEventListener("click", () => {
+        if (!addSelectedQvToCart()) return;
+        document.getElementById("product-quickview-modal").classList.remove("active");
+        showToast(currentLanguage === "ar" ? `تمت إضافة ${selectedQvProduct.title} للسلة` : `${selectedQvProduct.title} added to cart`);
+        updateCustomerCartUI();
+        if (cartDrawer) cartDrawer.classList.add("active");
+        if (cartOverlay) cartOverlay.classList.add("active");
+    });
+}
 
 const qvBuyNowBtn = document.getElementById("qv-buy-now-btn");
 if (qvBuyNowBtn) {
@@ -1920,26 +1935,36 @@ if (qvBuyNowBtn) {
 const cartDrawer = document.getElementById("cart-drawer");
 const cartOverlay = document.getElementById("cart-drawer-overlay");
 
-document.getElementById("cart-toggle-btn").addEventListener("click", () => {
-    cartDrawer.classList.add("active");
-    cartOverlay.classList.add("active");
-});
+const cartToggleEl = document.getElementById("cart-toggle-btn");
+if (cartToggleEl && cartDrawer && cartOverlay) {
+    cartToggleEl.addEventListener("click", () => {
+        cartDrawer.classList.add("active");
+        cartOverlay.classList.add("active");
+    });
+}
 
-document.getElementById("cart-close-btn").addEventListener("click", () => {
-    cartDrawer.classList.remove("active");
-    cartOverlay.classList.remove("active");
-});
-cartOverlay.addEventListener("click", () => {
-    cartDrawer.classList.remove("active");
-    cartOverlay.classList.remove("active");
-});
+const cartCloseEl = document.getElementById("cart-close-btn");
+if (cartCloseEl && cartDrawer && cartOverlay) {
+    cartCloseEl.addEventListener("click", () => {
+        cartDrawer.classList.remove("active");
+        cartOverlay.classList.remove("active");
+    });
+}
+if (cartOverlay && cartDrawer) {
+    cartOverlay.addEventListener("click", () => {
+        cartDrawer.classList.remove("active");
+        cartOverlay.classList.remove("active");
+    });
+}
 
 function updateCustomerCartUI() {
     saveCustomerCart();
     const totalQty = customerCart.reduce((sum, item) => sum + item.qty, 0);
-    document.getElementById("cart-badge-count").textContent = totalQty;
+    const cartBadgeEl = document.getElementById("cart-badge-count");
+    if (cartBadgeEl) cartBadgeEl.textContent = totalQty;
 
     const wrapper = document.getElementById("cart-drawer-items-list");
+    if (!wrapper) return;
     wrapper.innerHTML = customerCart.map((item, idx) => {
         const prod = db.products.find(p => p.id === item.id);
         const realImg = prod ? (getColorImgs(prod, item.color)[0] || prod.imageUrl || "") : "";
@@ -1960,12 +1985,12 @@ function updateCustomerCartUI() {
                     ${colorOpts.map(c => {
                         const st = getVariantStock(prod, c, item.size);
                         const disabledAttr = (st === 0 && c !== item.color) ? "disabled" : "";
-                        const label = (st === 0 && c !== item.color) ? `${c} (${currentLanguage === "ar" ? "نفد" : "Out"})` : c;
+                        const label = (st === 0 && c !== item.color) ? `${translateColor(c)} (${currentLanguage === "ar" ? "نفد" : "Out"})` : translateColor(c);
                         return `<option value="${escapeHtml(c)}" ${c === item.color ? "selected" : ""} ${disabledAttr}>${escapeHtml(label)}</option>`;
                     }).join("")}
                 </select>
             </div>
-        ` : `<div class="cart-item-variants">${currentLanguage === "ar" ? "المقاس" : "Size"}: ${escapeHtml(item.size)} | ${currentLanguage === "ar" ? "اللون" : "Color"}: ${escapeHtml(item.color)}</div>`;
+        ` : `<div class="cart-item-variants">${currentLanguage === "ar" ? "المقاس" : "Size"}: ${escapeHtml(item.size)} | ${currentLanguage === "ar" ? "اللون" : "Color"}: ${escapeHtml(translateColor(item.color))}</div>`;
 
         return `
             <div class="cart-item">
@@ -1985,7 +2010,12 @@ function updateCustomerCartUI() {
                             <span class="qty-val">${item.qty}</span>
                             <button class="qty-btn" onclick="adjustCustomerCartQty(${idx}, 1)">+</button>
                         </div>
-                        <div class="cart-item-price">${formatPrice(item.price * item.qty)}</div>
+                        <div class="cart-item-price">
+                            ${(prod && parseFloat(prod.oldPrice) > item.price)
+                                ? `<span class="product-old-price" style="font-size:0.78rem; margin-inline-end:0.35rem;">${formatPrice(parseFloat(prod.oldPrice) * item.qty)}</span>`
+                                : ""
+                            }${formatPrice(item.price * item.qty)}
+                        </div>
                     </div>
                 </div>
             </div>
@@ -2347,9 +2377,11 @@ function openCustomerCheckoutModal() {
     document.getElementById("customer-checkout-modal").classList.add("active");
 }
 
-document.getElementById("cart-checkout-btn").addEventListener("click", openCustomerCheckoutModal);
+const cartCheckoutBtn = document.getElementById("cart-checkout-btn");
+if (cartCheckoutBtn) cartCheckoutBtn.addEventListener("click", openCustomerCheckoutModal);
 
-document.getElementById("checkout-delivery-type").addEventListener("change", updateCheckoutModalTotals);
+const checkoutDeliveryTypeEl = document.getElementById("checkout-delivery-type");
+if (checkoutDeliveryTypeEl) checkoutDeliveryTypeEl.addEventListener("change", updateCheckoutModalTotals);
 const checkoutGovEl = document.getElementById("checkout-governorate");
 if (checkoutGovEl) checkoutGovEl.addEventListener("change", updateCheckoutModalTotals);
 
@@ -2412,7 +2444,8 @@ function buildCustomerWhatsAppUrl(order) {
     return `https://api.whatsapp.com/send?phone=${custWa}&text=${encodeURIComponent(msg)}`;
 }
 
-document.getElementById("checkout-shipping-form").addEventListener("submit", (e) => {
+const checkoutShippingForm = document.getElementById("checkout-shipping-form");
+if (checkoutShippingForm) checkoutShippingForm.addEventListener("submit", (e) => {
     e.preventDefault();
     if (customerCart.length === 0) return;
 
@@ -4354,6 +4387,51 @@ if (resetStandardsBtn) {
 
 document.querySelectorAll("#form-product-sizes input").forEach(chk => chk.addEventListener("change", renderVariantStockMatrix));
 
+function syncProductDiscountFieldFromPrices() {
+    const priceInput = document.getElementById("form-product-price");
+    const oldInput = document.getElementById("form-product-old-price");
+    const discInput = document.getElementById("form-product-discount");
+    if (!priceInput || !oldInput || !discInput) return;
+    const price = parseFloat(priceInput.value) || 0;
+    const oldPrice = parseFloat(oldInput.value) || 0;
+    if (oldPrice > price && oldPrice > 0) {
+        discInput.value = Math.round(((oldPrice - price) / oldPrice) * 100);
+    } else {
+        discInput.value = "";
+    }
+}
+
+(function setupProductDiscountInputs() {
+    const priceInput = document.getElementById("form-product-price");
+    const oldInput = document.getElementById("form-product-old-price");
+    const discInput = document.getElementById("form-product-discount");
+    if (!priceInput || !oldInput || !discInput) return;
+
+    discInput.addEventListener("input", () => {
+        const raw = discInput.value.trim();
+        const pct = Math.min(99, Math.max(0, parseFloat(raw) || 0));
+        const curPrice = parseFloat(priceInput.value) || 0;
+        const curOld = parseFloat(oldInput.value) || 0;
+
+        if (!raw || pct === 0) {
+            if (curOld > curPrice) {
+                priceInput.value = curOld;
+            }
+            oldInput.value = "";
+            return;
+        }
+
+        const basePrice = curOld > curPrice ? curOld : curPrice;
+        if (basePrice > 0) {
+            oldInput.value = basePrice;
+            priceInput.value = (basePrice * (1 - pct / 100)).toFixed(2).replace(/\.00$/, "");
+        }
+    });
+
+    priceInput.addEventListener("input", syncProductDiscountFieldFromPrices);
+    oldInput.addEventListener("input", syncProductDiscountFieldFromPrices);
+})();
+
 document.getElementById("add-product-modal-btn").addEventListener("click", () => {
     const defaults = getProductDefaults();
     document.getElementById("product-form-title").textContent = currentLanguage === "ar" ? "إضافة قطعة ملابس" : "Add Clothing Item";
@@ -4364,6 +4442,8 @@ document.getElementById("add-product-modal-btn").addEventListener("click", () =>
     document.getElementById("form-product-cost").value = defaults.cost;
     document.getElementById("form-product-price").value = defaults.price;
     document.getElementById("form-product-old-price").value = "";
+    const discEl = document.getElementById("form-product-discount");
+    if (discEl) discEl.value = "";
     document.getElementById("form-product-low-stock").value = defaults.lowStockThreshold;
     document.getElementById("form-product-desc").value = defaults.desc;
     document.getElementById("form-product-image").value = defaults.image;
@@ -4397,6 +4477,7 @@ window.openEditProductModal = function(productId) {
     document.getElementById("form-product-cost").value = product.cost;
     document.getElementById("form-product-price").value = product.price;
     document.getElementById("form-product-old-price").value = product.oldPrice || "";
+    syncProductDiscountFieldFromPrices();
     document.getElementById("form-product-low-stock").value = getLowStockThreshold(product);
     document.getElementById("form-product-desc").value = product.desc;
     document.getElementById("form-product-image").value = product.image;
@@ -5101,7 +5182,11 @@ function applyStorefrontContent() {
         const el = document.querySelector(selector);
         if (!el) return;
         const custom = sf[key] && sf[key].trim();
-        el.textContent = custom || getDefaultStorefrontText(i18nKey, storeName);
+        const enDefault = i18nKey === "copyright"
+            ? `© 2026 ${(storeName || DEFAULT_STORE_NAME).trim()}. All rights reserved.`
+            : ((TRANSLATIONS.en && TRANSLATIONS.en[i18nKey]) || "");
+        const isUnchangedEnDefault = custom && enDefault && custom === enDefault;
+        el.textContent = (custom && !isUnchangedEnDefault) ? custom : getDefaultStorefrontText(i18nKey, storeName);
     });
     STOREFRONT_COLOR_MAP.forEach(({ key, selector, isLogoText }) => {
         document.querySelectorAll(selector).forEach(el => applyElementTextColor(el, colors[key] || "", isLogoText));
@@ -5488,22 +5573,30 @@ function applyCheckoutSettings() {
     const cfg = getDeliveryConfig();
     const setText = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
     const setPh = (id, txt) => { const el = document.getElementById(id); if (el) el.setAttribute("placeholder", txt); };
+    const resolveCheckoutText = (customVal, i18nKey) => {
+        const custom = customVal && customVal.trim();
+        const enDefault = (TRANSLATIONS.en && TRANSLATIONS.en[i18nKey]) || "";
+        if (!custom || (enDefault && custom === enDefault)) {
+            return getCheckoutDefaultText(i18nKey);
+        }
+        return custom;
+    };
 
-    setText("checkout-modal-title", (cfg.title && cfg.title.trim()) || getCheckoutDefaultText("complete_order"));
+    setText("checkout-modal-title", resolveCheckoutText(cfg.title, "complete_order"));
     const noteEl = document.getElementById("checkout-custom-note");
     if (noteEl) {
         if (cfg.note && cfg.note.trim()) { noteEl.textContent = cfg.note.trim(); noteEl.style.display = "block"; }
         else { noteEl.textContent = ""; noteEl.style.display = "none"; }
     }
-    setText("checkout-name-label", (cfg.nameLabel && cfg.nameLabel.trim()) || getCheckoutDefaultText("label_full_name"));
-    setPh("checkout-name", (cfg.namePlaceholder && cfg.namePlaceholder.trim()) || getCheckoutDefaultText("placeholder_name"));
-    setText("checkout-phone-label", (cfg.phoneLabel && cfg.phoneLabel.trim()) || getCheckoutDefaultText("label_phone"));
-    setPh("checkout-phone", (cfg.phonePlaceholder && cfg.phonePlaceholder.trim()) || getCheckoutDefaultText("placeholder_phone"));
-    setText("checkout-delivery-label", (cfg.deliveryChoiceLabel && cfg.deliveryChoiceLabel.trim()) || getCheckoutDefaultText("label_delivery_choice"));
+    setText("checkout-name-label", resolveCheckoutText(cfg.nameLabel, "label_full_name"));
+    setPh("checkout-name", resolveCheckoutText(cfg.namePlaceholder, "placeholder_name"));
+    setText("checkout-phone-label", resolveCheckoutText(cfg.phoneLabel, "label_phone"));
+    setPh("checkout-phone", resolveCheckoutText(cfg.phonePlaceholder, "placeholder_phone"));
+    setText("checkout-delivery-label", resolveCheckoutText(cfg.deliveryChoiceLabel, "label_delivery_choice"));
 
-    const deliveryBase = (cfg.deliveryOptionLabel && cfg.deliveryOptionLabel.trim()) || getCheckoutDefaultText("opt_delivery");
+    const deliveryBase = resolveCheckoutText(cfg.deliveryOptionLabel, "opt_delivery");
     setText("checkout-opt-delivery", formatDeliveryOptionText(deliveryBase, cfg.deliveryFee));
-    setText("checkout-opt-pickup", (cfg.pickupOptionLabel && cfg.pickupOptionLabel.trim()) || getCheckoutDefaultText("opt_pickup"));
+    setText("checkout-opt-pickup", resolveCheckoutText(cfg.pickupOptionLabel, "opt_pickup"));
 
     const pickupOpt = document.getElementById("checkout-opt-pickup");
     const deliverySelect = document.getElementById("checkout-delivery-type");
@@ -5512,8 +5605,8 @@ function applyCheckoutSettings() {
         pickupOpt.disabled = !cfg.allowPickup;
         if (!cfg.allowPickup && deliverySelect.value === "PickUp") deliverySelect.value = "Delivery";
     }
-    setText("checkout-address-label", (cfg.addressLabel && cfg.addressLabel.trim()) || getCheckoutDefaultText("label_delivery_address"));
-    setPh("checkout-address", (cfg.addressPlaceholder && cfg.addressPlaceholder.trim()) || getCheckoutDefaultText("placeholder_address"));
+    setText("checkout-address-label", resolveCheckoutText(cfg.addressLabel, "label_delivery_address"));
+    setPh("checkout-address", resolveCheckoutText(cfg.addressPlaceholder, "placeholder_address"));
 
     const payEnabled = {
         COD: cfg.payCod,
@@ -6173,6 +6266,34 @@ function translateCategory(cat) {
     return cat === "all" ? "All Categories" : cat;
 }
 
+function translateColor(color) {
+    if (currentLanguage !== "ar" || !color) return color;
+    const map = {
+        black: "أسود",
+        white: "أبيض",
+        navy: "كحلي",
+        beige: "بيج",
+        sage: "أخضر مريمية",
+        burgundy: "عنابي",
+        blush: "وردي هادئ",
+        red: "أحمر",
+        blue: "أزرق",
+        green: "أخضر",
+        grey: "رمادي",
+        gray: "رمادي",
+        brown: "بني",
+        olive: "زيتوني",
+        yellow: "أصفر",
+        orange: "برتقالي",
+        purple: "بنفسجي",
+        pink: "وردي",
+        cream: "كريمي",
+        khaki: "كاكي",
+        charcoal: "فحمي"
+    };
+    return map[String(color).trim().toLowerCase()] || color;
+}
+
 const TRANSLATIONS = {
     en: {
         lang_btn: "العربية",
@@ -6200,6 +6321,9 @@ const TRANSLATIONS = {
         showing_products: "Showing products",
         copyright: "© 2026 HESN. All rights reserved.",
         staff_portal: "Staff Portal",
+        footer_exchange_policy: "Exchange & Refund Policy",
+        footer_privacy_policy: "Privacy Policy",
+        footer_terms_conditions: "Terms & Conditions",
         admin_panel_title: "Admin Dashboard",
         admin_panel_sub: "Store Owner",
         menu_dashboard: "Dashboard",
@@ -6461,6 +6585,7 @@ const TRANSLATIONS = {
         form_product_cost: "Cost Price",
         form_product_price: "Selling Price",
         form_product_old_price: "Old Price (Optional)",
+        form_product_discount: "Discount (%)",
         form_total_stock: "Total Stock",
         std_stock_per_variant: "Stock per Color/Size",
         form_low_stock_at: "Low Stock Alert At",
@@ -6577,7 +6702,7 @@ const TRANSLATIONS = {
         track_order_btn: "تتبع طلبك",
         search_placeholder: "ابحث عن الملابس، الموديلات...",
         hero_subtitle: "وصل حديثاً 2026",
-        hero_title: "Feel the Power. Drive the Style.",
+        hero_title: "اشعر بالقوة. انطلق بأسلوبك.",
         hero_desc: "اكتشف منتجاتنا عالية الجودة وتصاميمنا الفريدة المصممة لتناسب أسلوبك.",
         hero_cta: "تسوق المجموعة",
         browse_categories: "تصفح الأقسام",
@@ -6608,6 +6733,9 @@ const TRANSLATIONS = {
         showing_products: "عرض المنتجات",
         copyright: "© 2026 HESN. جميع الحقوق محفوظة.",
         staff_portal: "بوابة الموظفين",
+        footer_exchange_policy: "سياسة الاستبدال والاسترجاع",
+        footer_privacy_policy: "سياسة الخصوصية",
+        footer_terms_conditions: "الشروط والأحكام",
         admin_panel_title: "لوحة التحكم",
         admin_panel_sub: "مالك المحل",
         menu_dashboard: "لوحة القيادة",
@@ -6869,6 +6997,7 @@ const TRANSLATIONS = {
         form_product_cost: "سعر التكلفة",
         form_product_price: "سعر البيع",
         form_product_old_price: "السعر قبل الخصم (اختياري)",
+        form_product_discount: "نسبة الخصم (%)",
         form_total_stock: "إجمالي المخزون",
         std_stock_per_variant: "الكمية لكل لون/مقاس",
         form_low_stock_at: "حد إظهار Low Stock",
@@ -6975,6 +7104,7 @@ const TRANSLATIONS = {
 function translatePage(lang) {
     currentLanguage = lang;
     localStorage.setItem("clothing_store_lang", lang);
+    document.documentElement.lang = lang;
     document.body.classList.toggle("rtl", lang === "ar");
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
 
@@ -7014,7 +7144,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     setupFiltersSidebar();
 
     // Security fix: ?admin opens the login modal instead of bypassing authentication
-    if (window.location.search.includes("admin")) {
+    if (document.body.dataset.adminOnly === "true" || window.location.search.includes("admin")) {
         openAdminLoginModal();
     }
 

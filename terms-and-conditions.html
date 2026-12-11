@@ -14,7 +14,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body data-page-title-key="terms_page_title">
     <header class="main-header">
         <div class="header-container">
             <div class="header-left-group">
@@ -24,7 +24,8 @@
                 </a>
             </div>
             <div class="header-actions">
-                <a href="index.html" class="portal-btn" style="background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-color); text-decoration: none;">Back to Store</a>
+                <a href="index.html" class="portal-btn" style="background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-color); text-decoration: none;" data-i18n="back_to_store">Back to Store</a>
+                <button id="lang-toggle-btn" class="portal-btn lang-btn" type="button" style="background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-color); font-weight:700;">العربية</button>
                 <button id="theme-toggle" class="icon-btn" type="button" title="Toggle Theme" aria-label="Toggle Theme">
                     <svg class="sun-icon" viewBox="0 0 24 24" width="20" height="20">
                         <circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/>
@@ -44,64 +45,64 @@
                 <line x1="19" y1="12" x2="5" y2="12"/>
                 <polyline points="12 19 5 12 12 5"/>
             </svg>
-            Back to HESN STORE
+            <span data-i18n="back_to_hesn">Back to HESN STORE</span>
         </a>
 
         <article class="policy-card">
-            <h1 class="policy-title">Terms &amp; Conditions</h1>
-            <p class="policy-intro">Welcome to HESN STORE. By accessing or purchasing from our website, you agree to the following Terms &amp; Conditions.</p>
+            <h1 class="policy-title" data-i18n="terms_title">Terms &amp; Conditions</h1>
+            <p class="policy-intro" data-i18n="terms_intro">Welcome to HESN STORE. By accessing or purchasing from our website, you agree to the following Terms &amp; Conditions.</p>
 
             <section class="policy-section">
-                <h2>1. General</h2>
-                <p>HESN STORE reserves the right to update or modify these terms at any time without prior notice. Continued use of our website means you accept the updated terms.</p>
+                <h2 data-i18n="terms_h_1">1. General</h2>
+                <p data-i18n="terms_t_1">HESN STORE reserves the right to update or modify these terms at any time without prior notice. Continued use of our website means you accept the updated terms.</p>
             </section>
 
             <section class="policy-section">
-                <h2>2. Products &amp; Pricing</h2>
+                <h2 data-i18n="terms_h_2">2. Products &amp; Pricing</h2>
                 <ul class="policy-list">
-                    <li>We aim to display accurate product descriptions, images, and prices.</li>
-                    <li>Colors may slightly differ depending on screen settings.</li>
-                    <li>Prices and product availability are subject to change without prior notice.</li>
-                    <li>We reserve the right to correct pricing or product information errors.</li>
+                    <li data-i18n="terms_p_1">We aim to display accurate product descriptions, images, and prices.</li>
+                    <li data-i18n="terms_p_2">Colors may slightly differ depending on screen settings.</li>
+                    <li data-i18n="terms_p_3">Prices and product availability are subject to change without prior notice.</li>
+                    <li data-i18n="terms_p_4">We reserve the right to correct pricing or product information errors.</li>
                 </ul>
             </section>
 
             <section class="policy-section">
-                <h2>3. Orders &amp; Payments</h2>
+                <h2 data-i18n="terms_h_3">3. Orders &amp; Payments</h2>
                 <ul class="policy-list">
-                    <li>All orders are subject to availability and confirmation.</li>
-                    <li>Customers are responsible for providing accurate contact and delivery information.</li>
-                    <li>We reserve the right to cancel orders in cases of incorrect information or suspected fraudulent activity.</li>
+                    <li data-i18n="terms_o_1">All orders are subject to availability and confirmation.</li>
+                    <li data-i18n="terms_o_2">Customers are responsible for providing accurate contact and delivery information.</li>
+                    <li data-i18n="terms_o_3">We reserve the right to cancel orders in cases of incorrect information or suspected fraudulent activity.</li>
                 </ul>
             </section>
 
             <section class="policy-section">
-                <h2>4. Shipping &amp; Delivery</h2>
+                <h2 data-i18n="terms_h_4">4. Shipping &amp; Delivery</h2>
                 <ul class="policy-list">
-                    <li>Delivery times are estimates and may vary depending on location and courier availability.</li>
-                    <li>Customers should ensure that someone is available to receive the order.</li>
-                    <li>HESN STORE is not responsible for delays caused by circumstances beyond our reasonable control.</li>
+                    <li data-i18n="terms_s_1">Delivery times are estimates and may vary depending on location and courier availability.</li>
+                    <li data-i18n="terms_s_2">Customers should ensure that someone is available to receive the order.</li>
+                    <li data-i18n="terms_s_3">HESN STORE is not responsible for delays caused by circumstances beyond our reasonable control.</li>
                 </ul>
             </section>
 
             <section class="policy-section">
-                <h2>5. Exchange &amp; Refunds</h2>
-                <p>All exchanges and refunds are subject to our <a href="exchange-refund-policy.html" style="color: var(--primary); font-weight: 600; text-decoration: underline;">Exchange &amp; Refund Policy</a> and applicable consumer protection laws.</p>
+                <h2 data-i18n="terms_h_5">5. Exchange &amp; Refunds</h2>
+                <p><span data-i18n="terms_t_5_pre">All exchanges and refunds are subject to our </span><a href="exchange-refund-policy.html" style="color: var(--primary); font-weight: 600; text-decoration: underline;" data-i18n="terms_t_5_link">Exchange &amp; Refund Policy</a><span data-i18n="terms_t_5_post"> and applicable consumer protection laws.</span></p>
             </section>
 
             <section class="policy-section">
-                <h2>6. Intellectual Property</h2>
-                <p>All website content, including logos, designs, images, graphics, and text, belongs to HESN STORE and may not be copied or used without permission.</p>
+                <h2 data-i18n="terms_h_6">6. Intellectual Property</h2>
+                <p data-i18n="terms_t_6">All website content, including logos, designs, images, graphics, and text, belongs to HESN STORE and may not be copied or used without permission.</p>
             </section>
 
             <section class="policy-section">
-                <h2>7. Limitation of Liability</h2>
-                <p>HESN STORE shall not be held responsible for indirect losses resulting from the use of our website, except where liability cannot legally be excluded.</p>
+                <h2 data-i18n="terms_h_7">7. Limitation of Liability</h2>
+                <p data-i18n="terms_t_7">HESN STORE shall not be held responsible for indirect losses resulting from the use of our website, except where liability cannot legally be excluded.</p>
             </section>
 
             <section class="policy-section policy-callout">
-                <h2>8. Contact Information</h2>
-                <p>For questions or assistance regarding these Terms &amp; Conditions, please contact us through our official communication channels.</p>
+                <h2 data-i18n="terms_h_8">8. Contact Information</h2>
+                <p data-i18n="terms_t_8">For questions or assistance regarding these Terms &amp; Conditions, please contact us through our official communication channels.</p>
             </section>
         </article>
     </main>
@@ -109,16 +110,16 @@
     <footer class="store-footer">
         <div class="footer-container">
             <div class="footer-brand-info">
-                <p>&copy; 2026 HESN. All rights reserved.</p>
+                <p data-i18n="copyright">&copy; 2026 HESN. All rights reserved.</p>
             </div>
             <div style="display:flex; gap:1.25rem; align-items:center; flex-wrap:wrap;">
-                <a href="index.html" class="admin-link">Back to Store</a>
+                <a href="index.html" class="admin-link" data-i18n="back_to_store">Back to Store</a>
             </div>
         </div>
         <div class="footer-bottom-links">
-            <a href="exchange-refund-policy.html" class="admin-link">Exchange &amp; Refund Policy</a>
-            <a href="privacy-policy.html" class="admin-link">Privacy Policy</a>
-            <a href="terms-and-conditions.html" class="admin-link">Terms &amp; Conditions</a>
+            <a href="exchange-refund-policy.html" class="admin-link" data-i18n="footer_exchange_policy">Exchange &amp; Refund Policy</a>
+            <a href="privacy-policy.html" class="admin-link" data-i18n="footer_privacy_policy">Privacy Policy</a>
+            <a href="terms-and-conditions.html" class="admin-link" data-i18n="footer_terms_conditions">Terms &amp; Conditions</a>
         </div>
     </footer>
 

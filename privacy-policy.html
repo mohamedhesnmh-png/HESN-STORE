@@ -14,7 +14,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body data-page-title-key="privacy_page_title">
     <header class="main-header">
         <div class="header-container">
             <div class="header-left-group">
@@ -24,7 +24,8 @@
                 </a>
             </div>
             <div class="header-actions">
-                <a href="index.html" class="portal-btn" style="background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-color); text-decoration: none;">Back to Store</a>
+                <a href="index.html" class="portal-btn" style="background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-color); text-decoration: none;" data-i18n="back_to_store">Back to Store</a>
+                <button id="lang-toggle-btn" class="portal-btn lang-btn" type="button" style="background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-color); font-weight:700;">العربية</button>
                 <button id="theme-toggle" class="icon-btn" type="button" title="Toggle Theme" aria-label="Toggle Theme">
                     <svg class="sun-icon" viewBox="0 0 24 24" width="20" height="20">
                         <circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/>
@@ -44,60 +45,60 @@
                 <line x1="19" y1="12" x2="5" y2="12"/>
                 <polyline points="12 19 5 12 12 5"/>
             </svg>
-            Back to HESN STORE
+            <span data-i18n="back_to_hesn">Back to HESN STORE</span>
         </a>
 
         <article class="policy-card">
-            <h1 class="policy-title">Privacy Policy</h1>
-            <p class="policy-intro">At HESN STORE, we respect your privacy and are committed to protecting your personal information.</p>
+            <h1 class="policy-title" data-i18n="privacy_title">Privacy Policy</h1>
+            <p class="policy-intro" data-i18n="privacy_intro">At HESN STORE, we respect your privacy and are committed to protecting your personal information.</p>
 
             <section class="policy-section">
-                <h2>Information We Collect</h2>
-                <p style="margin-bottom: 0.75rem;">When you place an order or interact with our website, we may collect:</p>
+                <h2 data-i18n="privacy_h_collect">Information We Collect</h2>
+                <p style="margin-bottom: 0.75rem;" data-i18n="privacy_collect_intro">When you place an order or interact with our website, we may collect:</p>
                 <ul class="policy-list">
-                    <li>Full name.</li>
-                    <li>Phone number.</li>
-                    <li>Email address.</li>
-                    <li>Shipping and delivery address.</li>
-                    <li>Order details and purchase history.</li>
+                    <li data-i18n="privacy_col_1">Full name.</li>
+                    <li data-i18n="privacy_col_2">Phone number.</li>
+                    <li data-i18n="privacy_col_3">Email address.</li>
+                    <li data-i18n="privacy_col_4">Shipping and delivery address.</li>
+                    <li data-i18n="privacy_col_5">Order details and purchase history.</li>
                 </ul>
             </section>
 
             <section class="policy-section">
-                <h2>How We Use Your Information</h2>
-                <p style="margin-bottom: 0.75rem;">We use your information to:</p>
+                <h2 data-i18n="privacy_h_use">How We Use Your Information</h2>
+                <p style="margin-bottom: 0.75rem;" data-i18n="privacy_use_intro">We use your information to:</p>
                 <ul class="policy-list">
-                    <li>Process and deliver your orders.</li>
-                    <li>Contact you regarding your purchases.</li>
-                    <li>Provide customer support.</li>
-                    <li>Improve our website and shopping experience.</li>
-                    <li>Send promotional updates when you have agreed to receive them.</li>
+                    <li data-i18n="privacy_use_1">Process and deliver your orders.</li>
+                    <li data-i18n="privacy_use_2">Contact you regarding your purchases.</li>
+                    <li data-i18n="privacy_use_3">Provide customer support.</li>
+                    <li data-i18n="privacy_use_4">Improve our website and shopping experience.</li>
+                    <li data-i18n="privacy_use_5">Send promotional updates when you have agreed to receive them.</li>
                 </ul>
             </section>
 
             <section class="policy-section">
-                <h2>Information Protection</h2>
-                <p>We take reasonable measures to protect your personal information against unauthorized access, misuse, or disclosure.</p>
+                <h2 data-i18n="privacy_h_protect">Information Protection</h2>
+                <p data-i18n="privacy_protect_text">We take reasonable measures to protect your personal information against unauthorized access, misuse, or disclosure.</p>
             </section>
 
             <section class="policy-section">
-                <h2>Sharing Your Information</h2>
-                <p>We do not sell or rent your personal information. We may share necessary details with delivery companies and service providers to complete your orders.</p>
+                <h2 data-i18n="privacy_h_share">Sharing Your Information</h2>
+                <p data-i18n="privacy_share_text">We do not sell or rent your personal information. We may share necessary details with delivery companies and service providers to complete your orders.</p>
             </section>
 
             <section class="policy-section">
-                <h2>Cookies</h2>
-                <p>Our website may use cookies to improve your browsing experience and understand how visitors interact with our website.</p>
+                <h2 data-i18n="privacy_h_cookies">Cookies</h2>
+                <p data-i18n="privacy_cookies_text">Our website may use cookies to improve your browsing experience and understand how visitors interact with our website.</p>
             </section>
 
             <section class="policy-section">
-                <h2>Your Privacy Rights</h2>
-                <p>You may contact us to request access to, correction of, or deletion of your personal information, subject to applicable legal requirements.</p>
+                <h2 data-i18n="privacy_h_rights">Your Privacy Rights</h2>
+                <p data-i18n="privacy_rights_text">You may contact us to request access to, correction of, or deletion of your personal information, subject to applicable legal requirements.</p>
             </section>
 
             <section class="policy-section policy-callout">
-                <h2>Contact Us</h2>
-                <p>If you have any questions about this Privacy Policy, please contact HESN STORE through our official communication channels.</p>
+                <h2 data-i18n="privacy_h_contact">Contact Us</h2>
+                <p data-i18n="privacy_contact_text">If you have any questions about this Privacy Policy, please contact HESN STORE through our official communication channels.</p>
             </section>
         </article>
     </main>
@@ -105,16 +106,16 @@
     <footer class="store-footer">
         <div class="footer-container">
             <div class="footer-brand-info">
-                <p>&copy; 2026 HESN. All rights reserved.</p>
+                <p data-i18n="copyright">&copy; 2026 HESN. All rights reserved.</p>
             </div>
             <div style="display:flex; gap:1.25rem; align-items:center; flex-wrap:wrap;">
-                <a href="index.html" class="admin-link">Back to Store</a>
+                <a href="index.html" class="admin-link" data-i18n="back_to_store">Back to Store</a>
             </div>
         </div>
         <div class="footer-bottom-links">
-            <a href="exchange-refund-policy.html" class="admin-link">Exchange &amp; Refund Policy</a>
-            <a href="privacy-policy.html" class="admin-link">Privacy Policy</a>
-            <a href="terms-and-conditions.html" class="admin-link">Terms &amp; Conditions</a>
+            <a href="exchange-refund-policy.html" class="admin-link" data-i18n="footer_exchange_policy">Exchange &amp; Refund Policy</a>
+            <a href="privacy-policy.html" class="admin-link" data-i18n="footer_privacy_policy">Privacy Policy</a>
+            <a href="terms-and-conditions.html" class="admin-link" data-i18n="footer_terms_conditions">Terms &amp; Conditions</a>
         </div>
     </footer>
 

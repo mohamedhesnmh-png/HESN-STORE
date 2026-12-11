@@ -14,7 +14,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body data-page-title-key="exchange_page_title">
     <header class="main-header">
         <div class="header-container">
             <div class="header-left-group">
@@ -24,7 +24,8 @@
                 </a>
             </div>
             <div class="header-actions">
-                <a href="index.html" class="portal-btn" style="background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-color); text-decoration: none;">Back to Store</a>
+                <a href="index.html" class="portal-btn" style="background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-color); text-decoration: none;" data-i18n="back_to_store">Back to Store</a>
+                <button id="lang-toggle-btn" class="portal-btn lang-btn" type="button" style="background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-color); font-weight:700;">العربية</button>
                 <button id="theme-toggle" class="icon-btn" type="button" title="Toggle Theme" aria-label="Toggle Theme">
                     <svg class="sun-icon" viewBox="0 0 24 24" width="20" height="20">
                         <circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/>
@@ -44,42 +45,42 @@
                 <line x1="19" y1="12" x2="5" y2="12"/>
                 <polyline points="12 19 5 12 12 5"/>
             </svg>
-            Back to HESN STORE
+            <span data-i18n="back_to_hesn">Back to HESN STORE</span>
         </a>
 
         <article class="policy-card">
-            <h1 class="policy-title">Exchange &amp; Refund Policy</h1>
-            <p class="policy-intro">At HESN STORE, customer satisfaction is our priority. We want you to be happy with every purchase.</p>
+            <h1 class="policy-title" data-i18n="exchange_title">Exchange &amp; Refund Policy</h1>
+            <p class="policy-intro" data-i18n="exchange_intro">At HESN STORE, customer satisfaction is our priority. We want you to be happy with every purchase.</p>
 
             <section class="policy-section">
-                <h2>Exchange Policy</h2>
+                <h2 data-i18n="exchange_h_exchange">Exchange Policy</h2>
                 <ul class="policy-list">
-                    <li>Exchanges are accepted within 14 days of receiving your order.</li>
-                    <li>Items must be unused, unworn, unwashed, and in their original condition.</li>
-                    <li>Items must be returned with their original packaging and tags.</li>
-                    <li>Exchanges are subject to product availability.</li>
-                    <li>Customers are responsible for return shipping costs unless the item is damaged or incorrect.</li>
+                    <li data-i18n="exchange_ex_1">Exchanges are accepted within 14 days of receiving your order.</li>
+                    <li data-i18n="exchange_ex_2">Items must be unused, unworn, unwashed, and in their original condition.</li>
+                    <li data-i18n="exchange_ex_3">Items must be returned with their original packaging and tags.</li>
+                    <li data-i18n="exchange_ex_4">Exchanges are subject to product availability.</li>
+                    <li data-i18n="exchange_ex_5">Customers are responsible for return shipping costs unless the item is damaged or incorrect.</li>
                 </ul>
             </section>
 
             <section class="policy-section">
-                <h2>Refund Policy</h2>
+                <h2 data-i18n="exchange_h_refund">Refund Policy</h2>
                 <ul class="policy-list">
-                    <li>Refund requests are accepted within 14 days of receiving your order, subject to applicable consumer protection laws.</li>
-                    <li>Refunds are processed after the returned item has been inspected and approved.</li>
-                    <li>Shipping fees are non-refundable unless the return is due to an error on our part or required by applicable law.</li>
-                    <li>Refund processing time may vary depending on the payment method.</li>
+                    <li data-i18n="exchange_rf_1">Refund requests are accepted within 14 days of receiving your order, subject to applicable consumer protection laws.</li>
+                    <li data-i18n="exchange_rf_2">Refunds are processed after the returned item has been inspected and approved.</li>
+                    <li data-i18n="exchange_rf_3">Shipping fees are non-refundable unless the return is due to an error on our part or required by applicable law.</li>
+                    <li data-i18n="exchange_rf_4">Refund processing time may vary depending on the payment method.</li>
                 </ul>
             </section>
 
             <section class="policy-section policy-callout">
-                <h2>Damaged or Incorrect Items</h2>
-                <p>If you receive a damaged, defective, or incorrect item, please contact us within 48 hours of delivery with your order number and clear photos of the issue.</p>
+                <h2 data-i18n="exchange_h_damaged">Damaged or Incorrect Items</h2>
+                <p data-i18n="exchange_damaged_text">If you receive a damaged, defective, or incorrect item, please contact us within 48 hours of delivery with your order number and clear photos of the issue.</p>
             </section>
 
             <section class="policy-section policy-callout">
-                <h2>Contact Us</h2>
-                <p>For exchange or refund requests, please contact our customer support team through our official social media pages or contact information listed on our website.</p>
+                <h2 data-i18n="exchange_h_contact">Contact Us</h2>
+                <p data-i18n="exchange_contact_text">For exchange or refund requests, please contact our customer support team through our official social media pages or contact information listed on our website.</p>
             </section>
         </article>
     </main>
@@ -87,16 +88,16 @@
     <footer class="store-footer">
         <div class="footer-container">
             <div class="footer-brand-info">
-                <p>&copy; 2026 HESN. All rights reserved.</p>
+                <p data-i18n="copyright">&copy; 2026 HESN. All rights reserved.</p>
             </div>
             <div style="display:flex; gap:1.25rem; align-items:center; flex-wrap:wrap;">
-                <a href="index.html" class="admin-link">Back to Store</a>
+                <a href="index.html" class="admin-link" data-i18n="back_to_store">Back to Store</a>
             </div>
         </div>
         <div class="footer-bottom-links">
-            <a href="exchange-refund-policy.html" class="admin-link">Exchange &amp; Refund Policy</a>
-            <a href="privacy-policy.html" class="admin-link">Privacy Policy</a>
-            <a href="terms-and-conditions.html" class="admin-link">Terms &amp; Conditions</a>
+            <a href="exchange-refund-policy.html" class="admin-link" data-i18n="footer_exchange_policy">Exchange &amp; Refund Policy</a>
+            <a href="privacy-policy.html" class="admin-link" data-i18n="footer_privacy_policy">Privacy Policy</a>
+            <a href="terms-and-conditions.html" class="admin-link" data-i18n="footer_terms_conditions">Terms &amp; Conditions</a>
         </div>
     </footer>
 
