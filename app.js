@@ -944,28 +944,85 @@ function switchToPortal(portalName) {
     syncApplication();
 }
 
-const ADMIN_IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
+const ADMIN_SESSION_DURATION_MS = 30 * 60 * 1000; // 30 minutes
+const ADMIN_SESSION_STORAGE_KEY = "hesn_admin_session";
 const ADMIN_LOCK_STORAGE_KEY = "hesn_admin_lock_state";
-let adminIdleTimer = null;
+let adminSessionTimer = null;
 
-function resetAdminIdleTimer() {
-    if (adminIdleTimer) clearTimeout(adminIdleTimer);
-    if (currentPortal !== "admin") return;
-    adminIdleTimer = setTimeout(() => {
-        if (currentPortal === "admin") {
-            switchToPortal("customer");
-            showToast(currentLanguage === "ar"
-                ? "تم تسجيل الخروج تلقائياً لعدم النشاط لحماية الحساب"
-                : "Admin session locked due to inactivity.", "danger");
-        }
-    }, ADMIN_IDLE_TIMEOUT_MS);
+function getAdminSession() {
+    try {
+        const raw = localStorage.getItem(ADMIN_SESSION_STORAGE_KEY);
+        return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+        return null;
+    }
 }
 
-["click", "keydown", "touchstart"].forEach(evt => {
-    document.addEventListener(evt, () => {
-        if (currentPortal === "admin") resetAdminIdleTimer();
-    }, { passive: true });
+function isAdminSessionValid() {
+    if (!hasAdminPasscode()) return false;
+    const session = getAdminSession();
+    if (!session || typeof session.expiresAt !== "number") return false;
+    if (Date.now() >= session.expiresAt) return false;
+    return session.passHash === db.settings.adminPassHash;
+}
+
+function saveAdminSession(preserveExpiry = false) {
+    const existing = preserveExpiry ? getAdminSession() : null;
+    const expiresAt = (existing && typeof existing.expiresAt === "number" && existing.expiresAt > Date.now())
+        ? existing.expiresAt
+        : Date.now() + ADMIN_SESSION_DURATION_MS;
+    try {
+        localStorage.setItem(ADMIN_SESSION_STORAGE_KEY, JSON.stringify({
+            expiresAt,
+            passHash: db.settings.adminPassHash || ""
+        }));
+    } catch (e) { /* ignore */ }
+}
+
+function clearAdminSession() {
+    if (adminSessionTimer) {
+        clearTimeout(adminSessionTimer);
+        adminSessionTimer = null;
+    }
+    try { localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY); } catch (e) { /* ignore */ }
+}
+
+function expireAdminSession() {
+    clearAdminSession();
+    if (currentPortal === "admin") {
+        switchToPortal("customer");
+        showToast(currentLanguage === "ar"
+            ? "انتهت جلسة الأدمن (30 دقيقة) — يرجى إدخال رمز المرور مجدداً"
+            : "Admin session expired (30 minutes). Please enter passcode again.", "danger");
+    }
+}
+
+function scheduleAdminSessionExpiry() {
+    if (adminSessionTimer) clearTimeout(adminSessionTimer);
+    if (currentPortal !== "admin") return;
+    const session = getAdminSession();
+    if (!session || typeof session.expiresAt !== "number") {
+        expireAdminSession();
+        return;
+    }
+    const remainingMs = session.expiresAt - Date.now();
+    if (remainingMs <= 0) {
+        expireAdminSession();
+        return;
+    }
+    adminSessionTimer = setTimeout(expireAdminSession, remainingMs);
+}
+
+function checkAdminSessionOnResume() {
+    if (currentPortal === "admin" && !isAdminSessionValid()) {
+        expireAdminSession();
+    }
+}
+
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) checkAdminSessionOnResume();
 });
+window.addEventListener("focus", checkAdminSessionOnResume);
 
 function getAdminLockState() {
     try {
@@ -1028,9 +1085,10 @@ document.getElementById("admin-login-form").addEventListener("submit", async (e)
         db.settings = { ...(db.settings || {}), adminPassHash: await hashPasscode(pwd) };
         saveDatabase();
         setAdminLockState({ fails: 0, lockUntil: 0 });
+        saveAdminSession();
         document.getElementById("admin-login-modal").classList.remove("active");
         switchToPortal("admin");
-        resetAdminIdleTimer();
+        scheduleAdminSessionExpiry();
         showToast(currentLanguage === "ar" ? "تم تعيين رمز المرور وتسجيل الدخول!" : "Passcode set & Access Granted!");
         return;
     }
@@ -1038,9 +1096,10 @@ document.getElementById("admin-login-form").addEventListener("submit", async (e)
     const ok = await verifyAdminPasscode(pwd);
     if (ok) {
         setAdminLockState({ fails: 0, lockUntil: 0 });
+        saveAdminSession();
         document.getElementById("admin-login-modal").classList.remove("active");
         switchToPortal("admin");
-        resetAdminIdleTimer();
+        scheduleAdminSessionExpiry();
         showToast(currentLanguage === "ar" ? "تم تسجيل الدخول بنجاح!" : "Access Granted. Welcome back!");
     } else {
         const fails = (lockState.fails || 0) + 1;
@@ -1054,7 +1113,7 @@ document.getElementById("admin-login-form").addEventListener("submit", async (e)
 
 document.getElementById("admin-logout-btn").addEventListener("click", (e) => {
     e.preventDefault();
-    if (adminIdleTimer) clearTimeout(adminIdleTimer);
+    clearAdminSession();
     switchToPortal("customer");
     showToast(currentLanguage === "ar" ? "تم الخروج من لوحة التحكم" : "Logged out of Admin Portal.");
 });
@@ -1094,7 +1153,7 @@ document.querySelectorAll("[data-close-target]").forEach(btn => {
 function renderStorefrontCategories() {
     const container = document.getElementById("customer-categories");
     if (!container) return;
-    const categories = ["all", ...new Set(db.products.map(p => p.category))];
+    const categories = ["all", ...new Set(db.products.map(p => (p.category || "").trim()).filter(Boolean))];
     container.innerHTML = categories.map(cat => {
         const isActive = activeFilters.category === cat;
         const encoded = encodeURIComponent(cat);
@@ -3550,7 +3609,7 @@ document.getElementById("pos-category-filter").addEventListener("change", (e) =>
 
 function renderPOSProducts() {
     const select = document.getElementById("pos-category-filter");
-    const categories = ["all", ...new Set(db.products.map(p => p.category))];
+    const categories = ["all", ...new Set(db.products.map(p => (p.category || "").trim()).filter(Boolean))];
     const selectedVal = posCategoryFilter;
     select.innerHTML = categories.map(cat => `<option value="${escapeHtml(cat)}" ${cat === selectedVal ? 'selected' : ''}>${escapeHtml(translateCategory(cat))}</option>`).join("");
 
@@ -4310,7 +4369,18 @@ window.removeCustomColor = function(event, colorName) {
     persistDatabaseOnly();
 };
 
+function renderCategorySuggestions() {
+    const datalist = document.getElementById("category-suggestions");
+    if (!datalist) return;
+    const categories = [...new Set([
+        getProductDefaults().category,
+        ...db.products.map(p => (p.category || "").trim())
+    ].filter(Boolean))];
+    datalist.innerHTML = categories.map(cat => `<option value="${escapeHtml(cat)}">`).join("");
+}
+
 function fillProductStandardsInputs() {
+    renderCategorySuggestions();
     const d = getProductDefaults();
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
     set("std-product-category", d.category);
@@ -4360,7 +4430,7 @@ if (saveStandardsBtn) {
         db.settings = {
             ...db.settings,
             productDefaults: {
-                category: document.getElementById("std-product-category").value,
+                category: document.getElementById("std-product-category").value.trim() || DEFAULT_PRODUCT_STANDARDS.category,
                 cost: Math.max(0, parseFloat(document.getElementById("std-product-cost").value) || 0),
                 price: Math.max(0, parseFloat(document.getElementById("std-product-price").value) || 0),
                 stock: Math.max(0, parseInt(document.getElementById("std-product-stock").value, 10) || 0),
@@ -4514,7 +4584,11 @@ document.getElementById("product-editor-form").addEventListener("submit", (e) =>
     e.preventDefault();
     const id = document.getElementById("edit-product-id").value;
     const title = document.getElementById("form-product-title").value.trim();
-    const category = document.getElementById("form-product-category").value;
+    const category = document.getElementById("form-product-category").value.trim();
+    if (!category) {
+        showToast(currentLanguage === "ar" ? "من فضلك اكتب القسم!" : "Please enter a category!", "danger");
+        return;
+    }
     const cost = parseFloat(document.getElementById("form-product-cost").value) || 0;
     const price = parseFloat(document.getElementById("form-product-price").value) || 0;
     const oldPrice = parseFloat(document.getElementById("form-product-old-price").value) || 0;
@@ -4732,6 +4806,9 @@ document.getElementById("save-shop-settings").addEventListener("click", async ()
 
     db.settings = { ...db.settings, storeName, currency, taxRate, whatsapp, storeEmail, strictPhone, whatsappVerify, otpWebhook, adminPassHash };
     saveDatabase();
+    if (newPass && currentPortal === "admin") {
+        saveAdminSession(true);
+    }
     showToast(currentLanguage === "ar" ? "تم حفظ إعدادات المحل بنجاح!" : "Store configurations saved.");
 });
 
@@ -5259,7 +5336,8 @@ function applyFooterSocialLinks() {
         }
     }
     if (contactWrap) {
-        contactWrap.style.display = (address || phone) ? "flex" : "none";
+        const email = (db.settings && db.settings.storeEmail ? db.settings.storeEmail : "").trim();
+        contactWrap.style.display = (address || phone || email) ? "flex" : "none";
     }
 }
 
@@ -6576,6 +6654,7 @@ const TRANSLATIONS = {
         form_product_title: "Product Name",
         placeholder_prod_name: "e.g. Vintage Denim Jacket",
         form_product_category: "Category",
+        placeholder_prod_category: "e.g. Tops, Hoodies...",
         cat_tops: "Tops",
         cat_bottoms: "Bottoms",
         cat_outerwear: "Outerwear",
@@ -6988,6 +7067,7 @@ const TRANSLATIONS = {
         form_product_title: "اسم المنتج",
         placeholder_prod_name: "مثال: جاكيت جينز كلاسيك",
         form_product_category: "القسم",
+        placeholder_prod_category: "مثال: تيشيرتات، هوديز...",
         cat_tops: "ملابس علوية",
         cat_bottoms: "ملابس سفلية",
         cat_outerwear: "ملابس خارجية",
@@ -7143,9 +7223,15 @@ window.addEventListener("DOMContentLoaded", async () => {
     reconcileCustomerCartWithDb();
     setupFiltersSidebar();
 
-    // Security fix: ?admin opens the login modal instead of bypassing authentication
+    // Restore active admin session across refreshes (expires after 30 minutes)
     if (document.body.dataset.adminOnly === "true" || window.location.search.includes("admin")) {
-        openAdminLoginModal();
+        if (isAdminSessionValid()) {
+            switchToPortal("admin");
+            scheduleAdminSessionExpiry();
+        } else {
+            clearAdminSession();
+            openAdminLoginModal();
+        }
     }
 
     const langBtn = document.getElementById("lang-toggle-btn");

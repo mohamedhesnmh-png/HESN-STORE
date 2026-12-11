@@ -172,6 +172,7 @@
                     <div class="footer-contact-info" id="footer-contact-info" style="display:none;">
                         <span id="footer-store-address" class="footer-contact-item" style="display:none;"></span>
                         <a href="#" id="footer-store-phone" class="admin-link footer-contact-item" style="display:none;"></a>
+                        <a href="#" id="footer-store-email" class="admin-link footer-contact-item" style="display:none;"></a>
                     </div>
                 </div>
                 <div class="footer-social-links" id="footer-social-links" aria-label="Social Media" style="display:none;">
@@ -194,14 +195,10 @@
                     </a>
                 </div>
                 <div style="display:flex; gap:1.25rem; align-items:center; flex-wrap:wrap;">
-                    <a href="#" id="footer-store-email" class="admin-link" style="display:none;"></a>
-                    <a href="#" id="footer-track-order-link" class="admin-link" data-i18n="track_order_btn">Track Order</a>
+                    <a href="exchange-refund-policy.html" id="footer-policy-link" class="admin-link" data-i18n="footer_exchange_policy">Exchange &amp; Refund Policy</a>
+                    <a href="privacy-policy.html" id="footer-privacy-link" class="admin-link" data-i18n="footer_privacy_policy">Privacy Policy</a>
+                    <a href="terms-and-conditions.html" id="footer-terms-link" class="admin-link" data-i18n="footer_terms_conditions">Terms &amp; Conditions</a>
                 </div>
-            </div>
-            <div class="footer-bottom-links">
-                <a href="exchange-refund-policy.html" id="footer-policy-link" class="admin-link" data-i18n="footer_exchange_policy">Exchange &amp; Refund Policy</a>
-                <a href="privacy-policy.html" id="footer-privacy-link" class="admin-link" data-i18n="footer_privacy_policy">Privacy Policy</a>
-                <a href="terms-and-conditions.html" id="footer-terms-link" class="admin-link" data-i18n="footer_terms_conditions">Terms &amp; Conditions</a>
             </div>
         </footer>
     </main>
@@ -732,14 +729,7 @@
                             <div class="form-row" style="flex-wrap:wrap;">
                                 <div class="form-group col" style="min-width:160px;">
                                     <label for="std-product-category" data-i18n="form_product_category">Category</label>
-                                    <select id="std-product-category">
-                                        <option value="Tops" data-i18n="cat_tops">Tops</option>
-                                        <option value="Bottoms" data-i18n="cat_bottoms">Bottoms</option>
-                                        <option value="Outerwear" data-i18n="cat_outerwear">Outerwear</option>
-                                        <option value="Dresses" data-i18n="cat_dresses">Dresses</option>
-                                        <option value="Shoes" data-i18n="cat_shoes">Shoes</option>
-                                        <option value="Accessories" data-i18n="cat_accessories">Accessories</option>
-                                    </select>
+                                    <input type="text" id="std-product-category" list="category-suggestions" placeholder="e.g. Tops, Hoodies..." data-i18n-placeholder="placeholder_prod_category">
                                 </div>
                                 <div class="form-group col" style="min-width:130px;">
                                     <label for="std-product-cost" data-i18n="form_product_cost">Cost Price</label>
@@ -1729,14 +1719,8 @@ alter table store_state disable row level security;</pre>
                     </div>
                     <div class="form-group col" style="min-width:160px;">
                         <label for="form-product-category" data-i18n="form_product_category">Category</label>
-                        <select id="form-product-category" required>
-                            <option value="Tops" data-i18n="cat_tops">Tops</option>
-                            <option value="Bottoms" data-i18n="cat_bottoms">Bottoms</option>
-                            <option value="Outerwear" data-i18n="cat_outerwear">Outerwear</option>
-                            <option value="Dresses" data-i18n="cat_dresses">Dresses</option>
-                            <option value="Shoes" data-i18n="cat_shoes">Shoes</option>
-                            <option value="Accessories" data-i18n="cat_accessories">Accessories</option>
-                        </select>
+                        <input type="text" id="form-product-category" list="category-suggestions" required placeholder="e.g. Tops, Hoodies..." data-i18n-placeholder="placeholder_prod_category">
+                        <datalist id="category-suggestions"></datalist>
                     </div>
                 </div>
 
