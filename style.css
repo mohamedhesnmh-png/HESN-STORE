@@ -3566,3 +3566,122 @@ body.dark-theme .inventory-badge-pill {
         animation-iteration-count: 1 !important;
     }
 }
+
+/* EXCHANGE & REFUND POLICY LINK & PAGE */
+.footer-bottom-links {
+    max-width: 1400px;
+    margin: 0.9rem auto 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.5rem;
+    font-size: 0.85rem;
+}
+.policy-page-main {
+    max-width: 860px;
+    width: 100%;
+    margin: calc(var(--header-height) + 2.5rem) auto 4rem;
+    padding: 0 1.5rem;
+    flex: 1;
+}
+.policy-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.92rem;
+    margin-bottom: 1.5rem;
+    transition: color var(--transition-fast);
+}
+.policy-back-link:hover {
+    color: var(--primary);
+}
+.policy-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: 20px;
+    padding: 2.5rem;
+    box-shadow: var(--shadow-md);
+}
+.policy-title {
+    font-size: 2.15rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
+    margin-bottom: 0.85rem;
+}
+.policy-intro {
+    font-size: 1.05rem;
+    line-height: 1.7;
+    color: var(--text-secondary);
+    padding-bottom: 1.75rem;
+    margin-bottom: 2rem;
+    border-bottom: 1px solid var(--border-color);
+}
+.policy-section {
+    margin-bottom: 2rem;
+}
+.policy-section:last-child {
+    margin-bottom: 0;
+}
+.policy-section h2 {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin-bottom: 0.85rem;
+}
+.policy-section p {
+    font-size: 0.98rem;
+    line-height: 1.75;
+    color: var(--text-secondary);
+}
+.policy-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    padding: 0;
+    margin: 0;
+}
+.policy-list li {
+    position: relative;
+    padding-inline-start: 1.35rem;
+    font-size: 0.98rem;
+    line-height: 1.65;
+    color: var(--text-secondary);
+}
+.policy-list li::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0;
+    top: 0.65rem;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--primary);
+}
+.policy-callout {
+    background: var(--bg-base);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    padding: 1.35rem 1.5rem;
+}
+@media (max-width: 640px) {
+    .footer-bottom-links {
+        gap: 0.65rem 1.15rem;
+    }
+    .policy-page-main {
+        margin-top: calc(var(--header-height) + 1.5rem);
+        padding: 0 1rem;
+    }
+    .policy-card {
+        padding: 1.5rem;
+        border-radius: 16px;
+    }
+    .policy-title {
+        font-size: 1.65rem;
+    }
+}
