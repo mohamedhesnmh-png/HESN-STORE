@@ -947,7 +947,90 @@ function switchToPortal(portalName) {
 const ADMIN_SESSION_DURATION_MS = 30 * 60 * 1000; // 30 minutes
 const ADMIN_SESSION_STORAGE_KEY = "hesn_admin_session";
 const ADMIN_LOCK_STORAGE_KEY = "hesn_admin_lock_state";
+const SB_AUTH_STORAGE_KEY = "hesn_sb_auth_session";
 let adminSessionTimer = null;
+
+function getSupabaseAuthSession() {
+    try {
+        const raw = localStorage.getItem(SB_AUTH_STORAGE_KEY);
+        return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+function saveSupabaseAuthSession(data) {
+    if (!data || !data.access_token) return;
+    const expiresIn = Number(data.expires_in) || 3600;
+    const session = {
+        access_token: data.access_token,
+        refresh_token: data.refresh_token || "",
+        expires_at: Date.now() + (expiresIn - 60) * 1000,
+        email: (data.user && data.user.email) || ""
+    };
+    try { localStorage.setItem(SB_AUTH_STORAGE_KEY, JSON.stringify(session)); } catch (e) { /* ignore */ }
+}
+
+function clearSupabaseAuthSession() {
+    try { localStorage.removeItem(SB_AUTH_STORAGE_KEY); } catch (e) { /* ignore */ }
+}
+
+function getSupabaseAccessToken() {
+    const s = getSupabaseAuthSession();
+    if (!s || !s.access_token) return "";
+    if (typeof s.expires_at === "number" && Date.now() >= s.expires_at) return "";
+    return s.access_token;
+}
+
+async function ensureSupabaseAccessToken() {
+    const token = getSupabaseAccessToken();
+    if (token) return token;
+    const s = getSupabaseAuthSession();
+    if (!s || !s.refresh_token) return "";
+    const sb = getSupabaseConfig();
+    if (!sb.url || !sb.key) return "";
+    try {
+        const resp = await fetch(`${sb.url}/auth/v1/token?grant_type=refresh_token`, {
+            method: "POST",
+            headers: { "apikey": sb.key, "Content-Type": "application/json" },
+            body: JSON.stringify({ refresh_token: s.refresh_token })
+        });
+        if (!resp.ok) {
+            clearSupabaseAuthSession();
+            return "";
+        }
+        const data = await resp.json();
+        saveSupabaseAuthSession(data);
+        return data.access_token || "";
+    } catch (e) {
+        return "";
+    }
+}
+
+async function signInWithSupabaseAuth(email, password) {
+    const sb = getSupabaseConfig();
+    if (!sb.url || !sb.key) {
+        return { ok: false, error: currentLanguage === "ar" ? "إعدادات Supabase غير مكتملة" : "Supabase URL/Key missing" };
+    }
+    try {
+        const resp = await fetch(`${sb.url}/auth/v1/token?grant_type=password`, {
+            method: "POST",
+            headers: { "apikey": sb.key, "Content-Type": "application/json" },
+            body: JSON.stringify({ email, password })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.access_token) {
+            return {
+                ok: false,
+                error: data.error_description || data.msg || (currentLanguage === "ar" ? "بيانات الدخول غير صحيحة" : "Invalid email or password")
+            };
+        }
+        saveSupabaseAuthSession(data);
+        return { ok: true, data };
+    } catch (err) {
+        return { ok: false, error: err.message || "Network error" };
+    }
+}
 
 function getAdminSession() {
     try {
@@ -959,11 +1042,12 @@ function getAdminSession() {
 }
 
 function isAdminSessionValid() {
-    if (!hasAdminPasscode()) return false;
+    const sbSession = getSupabaseAuthSession();
+    if (!sbSession || !sbSession.access_token) return false;
     const session = getAdminSession();
     if (!session || typeof session.expiresAt !== "number") return false;
     if (Date.now() >= session.expiresAt) return false;
-    return session.passHash === db.settings.adminPassHash;
+    return true;
 }
 
 function saveAdminSession(preserveExpiry = false) {
@@ -973,8 +1057,7 @@ function saveAdminSession(preserveExpiry = false) {
         : Date.now() + ADMIN_SESSION_DURATION_MS;
     try {
         localStorage.setItem(ADMIN_SESSION_STORAGE_KEY, JSON.stringify({
-            expiresAt,
-            passHash: db.settings.adminPassHash || ""
+            expiresAt
         }));
     } catch (e) { /* ignore */ }
 }
@@ -989,11 +1072,12 @@ function clearAdminSession() {
 
 function expireAdminSession() {
     clearAdminSession();
+    clearSupabaseAuthSession();
     if (currentPortal === "admin") {
         switchToPortal("customer");
         showToast(currentLanguage === "ar"
-            ? "انتهت جلسة الأدمن (30 دقيقة) — يرجى إدخال رمز المرور مجدداً"
-            : "Admin session expired (30 minutes). Please enter passcode again.", "danger");
+            ? "انتهت جلسة الأدمن (30 دقيقة) — يرجى تسجيل الدخول مجدداً"
+            : "Admin session expired (30 minutes). Please sign in again.", "danger");
     }
 }
 
@@ -1038,20 +1122,24 @@ function setAdminLockState(state) {
 }
 
 function openAdminLoginModal() {
-    document.getElementById("admin-login-modal").classList.add("active");
-    const input = document.getElementById("admin-password");
+    const modal = document.getElementById("admin-login-modal");
+    if (!modal) return;
+    modal.classList.add("active");
+    const emailInput = document.getElementById("admin-email");
+    const pwdInput = document.getElementById("admin-password");
     const label = document.querySelector('label[for="admin-password"]');
     if (label) {
-        if (!hasAdminPasscode()) {
-            label.textContent = currentLanguage === "ar"
-                ? "أنشئ رمز مرور قوي للأدمن (6 أحرف على الأقل)"
-                : "Create Strong Admin Passcode (min 6 chars)";
-        } else {
-            label.textContent = currentLanguage === "ar" ? "أدخل رمز مرور المتجر" : "Enter Store Passcode";
-        }
+        label.textContent = currentLanguage === "ar" ? "كلمة المرور" : "Password";
     }
-    input.value = "";
-    setTimeout(() => input.focus(), 50);
+    if (pwdInput) pwdInput.value = "";
+    const savedSb = getSupabaseAuthSession();
+    if (emailInput && !emailInput.value && savedSb && savedSb.email) {
+        emailInput.value = savedSb.email;
+    }
+    setTimeout(() => {
+        if (emailInput && !emailInput.value) emailInput.focus();
+        else if (pwdInput) pwdInput.focus();
+    }, 50);
 }
 
 const adminLoginTriggerEl = document.getElementById("admin-login-trigger");
@@ -1062,7 +1150,7 @@ if (adminLoginTriggerEl) {
     });
 }
 
-document.getElementById("admin-login-form").addEventListener("submit", async (e) => {
+document.getElementById("admin-login-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const now = Date.now();
     const lockState = getAdminLockState();
@@ -1074,30 +1162,20 @@ document.getElementById("admin-login-form").addEventListener("submit", async (e)
         return;
     }
 
+    const email = (document.getElementById("admin-email")?.value || "").trim();
     const pwd = document.getElementById("admin-password").value;
-    if (!hasAdminPasscode()) {
-        if (isWeakPasscode(pwd)) {
-            showToast(currentLanguage === "ar"
-                ? "الرمز ضعيف! استخدم 6 أحرف/أرقام على الأقل وتجنب الرموز الشائعة."
-                : "Passcode too weak! Use at least 6 characters and avoid common codes.", "danger");
-            return;
-        }
-        db.settings = { ...(db.settings || {}), adminPassHash: await hashPasscode(pwd) };
-        saveDatabase();
-        setAdminLockState({ fails: 0, lockUntil: 0 });
-        saveAdminSession();
-        document.getElementById("admin-login-modal").classList.remove("active");
-        switchToPortal("admin");
-        scheduleAdminSessionExpiry();
-        showToast(currentLanguage === "ar" ? "تم تعيين رمز المرور وتسجيل الدخول!" : "Passcode set & Access Granted!");
+    if (!email || !pwd) {
+        showToast(currentLanguage === "ar" ? "أدخل البريد الإلكتروني وكلمة المرور" : "Enter email and password", "danger");
         return;
     }
 
-    const ok = await verifyAdminPasscode(pwd);
-    if (ok) {
+    const res = await signInWithSupabaseAuth(email, pwd);
+    if (res.ok) {
         setAdminLockState({ fails: 0, lockUntil: 0 });
         saveAdminSession();
         document.getElementById("admin-login-modal").classList.remove("active");
+        await pullCloudSnapshot({ silent: true });
+        startCloudPolling();
         switchToPortal("admin");
         scheduleAdminSessionExpiry();
         showToast(currentLanguage === "ar" ? "تم تسجيل الدخول بنجاح!" : "Access Granted. Welcome back!");
@@ -1105,15 +1183,16 @@ document.getElementById("admin-login-form").addEventListener("submit", async (e)
         const fails = (lockState.fails || 0) + 1;
         const lockMs = fails >= 8 ? 5 * 60 * 1000 : (fails >= 5 ? 60 * 1000 : 0);
         setAdminLockState({ fails, lockUntil: lockMs ? now + lockMs : 0 });
-        showToast(currentLanguage === "ar"
-            ? (lockMs ? "الرمز غير صحيح — تم القفل مؤقتاً للحماية" : "الرمز السري غير صحيح")
-            : (lockMs ? "Incorrect passcode — temporarily locked." : "Incorrect passcode. Access Denied."), "danger");
+        showToast(lockMs
+            ? (currentLanguage === "ar" ? "بيانات غير صحيحة — تم القفل مؤقتاً للحماية" : "Incorrect credentials — temporarily locked.")
+            : res.error, "danger");
     }
 });
 
-document.getElementById("admin-logout-btn").addEventListener("click", (e) => {
+document.getElementById("admin-logout-btn")?.addEventListener("click", (e) => {
     e.preventDefault();
     clearAdminSession();
+    clearSupabaseAuthSession();
     switchToPortal("customer");
     showToast(currentLanguage === "ar" ? "تم الخروج من لوحة التحكم" : "Logged out of Admin Portal.");
 });
@@ -1132,7 +1211,7 @@ document.querySelectorAll(".admin-nav .nav-item[data-target]").forEach(item => {
     });
 });
 
-document.getElementById("theme-toggle").addEventListener("click", () => {
+document.getElementById("theme-toggle")?.addEventListener("click", () => {
     const isDark = document.body.classList.toggle("dark-theme");
     try {
         localStorage.setItem(THEME_STORAGE_KEY, isDark ? "dark" : "light");
@@ -2596,6 +2675,9 @@ if (checkoutShippingForm) checkoutShippingForm.addEventListener("submit", (e) =>
     customerCart = [];
     appliedCheckoutCoupon = null;
     saveDatabase();
+    if (document.body.dataset.adminOnly !== "true") {
+        submitCustomerOrderToCloud(newOrder);
+    }
 
     // Optional external OTP webhook trigger (HTTPS only)
     const webhookUrl = sanitizeHttpUrl(db.settings.otpWebhook || "", { requireHttps: true });
@@ -2669,17 +2751,23 @@ if (trackFooterLink) trackFooterLink.addEventListener("click", (e) => { e.preven
 
 const trackForm = document.getElementById("track-order-form");
 if (trackForm) {
-    trackForm.addEventListener("submit", (e) => {
+    trackForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         const q = normalizeDigits(document.getElementById("track-order-input").value).trim().replace(/^#/, "");
         const resEl = document.getElementById("track-order-results");
         if (!q || !resEl) return;
 
-        const qLower = q.toLowerCase();
-        const matches = db.orders.filter(o =>
-            (o.id || "").toLowerCase().includes(qLower) ||
-            normalizeDigits(o.customer && o.customer.phone).includes(q)
-        );
+        let matches = null;
+        if (document.body.dataset.adminOnly !== "true") {
+            matches = await trackCustomerOrderInCloud(q);
+        }
+        if (!Array.isArray(matches)) {
+            const qLower = q.toLowerCase();
+            matches = db.orders.filter(o =>
+                (o.id || "").toLowerCase().includes(qLower) ||
+                normalizeDigits(o.customer && o.customer.phone).includes(q)
+            );
+        }
 
         if (matches.length === 0) {
             resEl.innerHTML = `<p style="text-align:center; color:var(--text-muted); padding:1rem;">${currentLanguage === "ar" ? "لم يتم العثور على طلبات بهذا الرقم." : "No orders found matching this ID or phone."}</p>`;
@@ -3577,32 +3665,34 @@ let posSearchTerm = "";
 let posCategoryFilter = "all";
 
 const posSearchInput = document.getElementById("pos-search-input");
-posSearchInput.addEventListener("input", (e) => {
-    posSearchTerm = e.target.value.toLowerCase().trim();
-    renderPOSProducts();
-});
-// Instant Barcode / SKU scanner support (press Enter)
-posSearchInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-        e.preventDefault();
-        const code = posSearchInput.value.trim().toLowerCase();
-        if (!code) return;
-        const exactMatch = db.products.find(p => (p.sku || "").toLowerCase() === code);
-        if (exactMatch) {
-            if (getTotalStock(exactMatch) > 0) {
-                addPOSCartItem(exactMatch.id);
-                posSearchInput.value = "";
-                posSearchTerm = "";
-                renderPOSProducts();
-                showToast(currentLanguage === "ar" ? `تمت إضافة ${exactMatch.title} بالباركود` : `Scanned & added: ${exactMatch.title}`);
-            } else {
-                showToast(currentLanguage === "ar" ? "هذا المنتج نفد من المخزون!" : "Item is out of stock!", "danger");
+if (posSearchInput) {
+    posSearchInput.addEventListener("input", (e) => {
+        posSearchTerm = e.target.value.toLowerCase().trim();
+        renderPOSProducts();
+    });
+    // Instant Barcode / SKU scanner support (press Enter)
+    posSearchInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            const code = posSearchInput.value.trim().toLowerCase();
+            if (!code) return;
+            const exactMatch = db.products.find(p => (p.sku || "").toLowerCase() === code);
+            if (exactMatch) {
+                if (getTotalStock(exactMatch) > 0) {
+                    addPOSCartItem(exactMatch.id);
+                    posSearchInput.value = "";
+                    posSearchTerm = "";
+                    renderPOSProducts();
+                    showToast(currentLanguage === "ar" ? `تمت إضافة ${exactMatch.title} بالباركود` : `Scanned & added: ${exactMatch.title}`);
+                } else {
+                    showToast(currentLanguage === "ar" ? "هذا المنتج نفد من المخزون!" : "Item is out of stock!", "danger");
+                }
             }
         }
-    }
-});
+    });
+}
 
-document.getElementById("pos-category-filter").addEventListener("change", (e) => {
+document.getElementById("pos-category-filter")?.addEventListener("change", (e) => {
     posCategoryFilter = e.target.value;
     renderPOSProducts();
 });
@@ -3773,8 +3863,8 @@ window.changePOSCartColor = function(idx, color) {
     updatePOSCartUI();
 };
 
-document.getElementById("pos-discount").addEventListener("input", updatePOSCartUI);
-document.getElementById("pos-clear-btn").addEventListener("click", () => {
+document.getElementById("pos-discount")?.addEventListener("input", updatePOSCartUI);
+document.getElementById("pos-clear-btn")?.addEventListener("click", () => {
     posCart = [];
     document.getElementById("pos-discount").value = 0;
     updatePOSCartUI();
@@ -3787,9 +3877,9 @@ function populatePOSCustomers() {
     if (prev && db.customers.some(c => c.id === prev)) select.value = prev;
 }
 
-document.getElementById("pos-new-customer-btn").addEventListener("click", () => openCustomerModal(null));
+document.getElementById("pos-new-customer-btn")?.addEventListener("click", () => openCustomerModal(null));
 
-document.getElementById("pos-checkout-btn").addEventListener("click", () => {
+document.getElementById("pos-checkout-btn")?.addEventListener("click", () => {
     if (posCart.length === 0) {
         showToast(currentLanguage === "ar" ? "السلة فارغة!" : "Cart is empty!", "danger");
         return;
@@ -3908,7 +3998,7 @@ window.viewPrintReceipt = function(orderId) {
     document.getElementById("receipt-modal").classList.add("active");
 };
 
-document.getElementById("print-receipt-btn").addEventListener("click", () => window.print());
+document.getElementById("print-receipt-btn")?.addEventListener("click", () => window.print());
 
 // 15. INVENTORY MANAGEMENT CONTROLLER (COLOR x SIZE MATRIX + OLD PRICE)
 function renderInventoryList() {
@@ -4219,7 +4309,7 @@ window.handleColorFileUpload = function(colorIdx, slot, inputEl) {
 
 window.handleColorUrlInput = function(colorIdx, slot, url) { setColorSlot(colorIdx, slot, url.trim()); };
 
-document.getElementById("form-product-file").addEventListener("change", (e) => {
+document.getElementById("form-product-file")?.addEventListener("change", (e) => {
     const file = e.target.files[0];
     if (file) {
         readOriginalImageFile(file, dataUrl => {
@@ -4230,7 +4320,7 @@ document.getElementById("form-product-file").addEventListener("change", (e) => {
     }
 });
 
-document.getElementById("form-product-url").addEventListener("input", (e) => {
+document.getElementById("form-product-url")?.addEventListener("input", (e) => {
     const url = e.target.value.trim();
     if (url) {
         currentUploadedImageBase64 = url;
@@ -4502,7 +4592,7 @@ function syncProductDiscountFieldFromPrices() {
     oldInput.addEventListener("input", syncProductDiscountFieldFromPrices);
 })();
 
-document.getElementById("add-product-modal-btn").addEventListener("click", () => {
+document.getElementById("add-product-modal-btn")?.addEventListener("click", () => {
     const defaults = getProductDefaults();
     document.getElementById("product-form-title").textContent = currentLanguage === "ar" ? "إضافة قطعة ملابس" : "Add Clothing Item";
     document.getElementById("product-editor-form").reset();
@@ -4580,7 +4670,7 @@ window.openEditProductModal = function(productId) {
     document.getElementById("product-form-modal").classList.add("active");
 };
 
-document.getElementById("product-editor-form").addEventListener("submit", (e) => {
+document.getElementById("product-editor-form")?.addEventListener("submit", (e) => {
     e.preventDefault();
     const id = document.getElementById("edit-product-id").value;
     const title = document.getElementById("form-product-title").value.trim();
@@ -4681,7 +4771,7 @@ function openCustomerModal(custId) {
     document.getElementById("customer-form-modal").classList.add("active");
 }
 
-document.getElementById("customer-editor-form").addEventListener("submit", (e) => {
+document.getElementById("customer-editor-form")?.addEventListener("submit", (e) => {
     e.preventDefault();
     const editId = document.getElementById("edit-customer-id").value;
     const name = document.getElementById("form-customer-name").value.trim();
@@ -4765,7 +4855,7 @@ function renderCustomersList() {
     }).join("");
 }
 
-document.getElementById("add-customer-modal-btn").addEventListener("click", () => openCustomerModal(null));
+document.getElementById("add-customer-modal-btn")?.addEventListener("click", () => openCustomerModal(null));
 
 window.deleteCustomer = function(custId) {
     if (confirm(currentLanguage === "ar" ? "هل تريد حذف هذا العميل؟" : "Are you sure you want to remove this customer?")) {
@@ -4776,7 +4866,7 @@ window.deleteCustomer = function(custId) {
 };
 
 // 17. SETTINGS, COUPONS, CLOUD SYNC (SUPABASE) & MAINTENANCE
-document.getElementById("save-shop-settings").addEventListener("click", async () => {
+document.getElementById("save-shop-settings")?.addEventListener("click", async () => {
     const storeName = document.getElementById("setting-store-name").value.trim() || DEFAULT_STORE_NAME;
     const currency = document.getElementById("setting-currency").value.trim() || "ج.م";
     const taxRate = Math.max(0, parseFloat(document.getElementById("setting-tax-rate").value) || 0);
@@ -4950,26 +5040,123 @@ let cloudSyncPollTimer = null;
 let cloudLastUpdatedAt = null;
 let cloudSyncPushInFlight = false;
 
-async function pushCloudSnapshot({ silent = true } = {}) {
-    if (!cloudSyncInitialized || cloudSyncApplyingRemote || cloudSyncPushInFlight) return false;
+function buildPublicStorefrontPayload() {
+    const publicProducts = (db.products || []).map(p => {
+        const clone = { ...p };
+        delete clone.cost;
+        return clone;
+    });
+    const publicSettings = { ...(db.settings || {}) };
+    delete publicSettings.adminPassHash;
+    delete publicSettings.otpWebhook;
+    delete publicSettings.supabase;
+    delete publicSettings.dashboard;
+    delete publicSettings.productDefaults;
+    return {
+        products: publicProducts,
+        coupons: db.coupons || [],
+        settings: publicSettings
+    };
+}
+
+function buildAdminStoreDataPayload() {
+    const productCosts = {};
+    (db.products || []).forEach(p => {
+        if (p && p.id && p.cost !== undefined) productCosts[p.id] = p.cost;
+    });
+    const s = db.settings || {};
+    return {
+        orders: db.orders || [],
+        customers: db.customers || [],
+        private_settings: {
+            productCosts,
+            otpWebhook: s.otpWebhook || "",
+            dashboard: s.dashboard || {},
+            productDefaults: s.productDefaults || {}
+        }
+    };
+}
+
+async function submitCustomerOrderToCloud(orderObj) {
     const sb = getSupabaseConfig();
     if (!sb.url || !sb.key) return false;
-    cloudSyncPushInFlight = true;
     try {
-        const stamp = new Date().toISOString();
-        const resp = await fetch(`${sb.url}/rest/v1/store_state`, {
+        const resp = await fetch(`${sb.url}/rest/v1/rpc/submit_customer_order`, {
             method: "POST",
             headers: {
                 "apikey": sb.key,
                 "Authorization": `Bearer ${sb.key}`,
-                "Content-Type": "application/json",
-                "Prefer": "resolution=merge-duplicates,return=minimal"
+                "Content-Type": "application/json"
             },
-            body: JSON.stringify({ id: "main", data: db, updated_at: stamp })
+            body: JSON.stringify({ p_order: orderObj })
         });
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        return resp.ok;
+    } catch (err) {
+        console.warn("submitCustomerOrderToCloud failed:", err);
+        return false;
+    }
+}
+
+async function trackCustomerOrderInCloud(query) {
+    const sb = getSupabaseConfig();
+    if (!sb.url || !sb.key) return null;
+    try {
+        const resp = await fetch(`${sb.url}/rest/v1/rpc/track_customer_order`, {
+            method: "POST",
+            headers: {
+                "apikey": sb.key,
+                "Authorization": `Bearer ${sb.key}`,
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ p_query: query })
+        });
+        if (!resp.ok) return null;
+        const rows = await resp.json();
+        return Array.isArray(rows) ? rows : null;
+    } catch (err) {
+        return null;
+    }
+}
+
+async function pushCloudSnapshot({ silent = true, force = false } = {}) {
+    if (document.body.dataset.adminOnly !== "true") return false;
+    if (!force && (!cloudSyncInitialized || cloudSyncApplyingRemote || cloudSyncPushInFlight)) return false;
+    const sb = getSupabaseConfig();
+    if (!sb.url || !sb.key) return false;
+    const token = await ensureSupabaseAccessToken();
+    if (!token) {
+        if (!silent) setSbStatus(currentLanguage === "ar" ? "سجّل الدخول كأدمن أولاً للرفع للسحابة" : "Sign in as admin first to push to cloud.", true);
+        return false;
+    }
+    cloudSyncPushInFlight = true;
+    try {
+        const stamp = new Date().toISOString();
+        const headers = {
+            "apikey": sb.key,
+            "Authorization": `Bearer ${token}`,
+            "Content-Type": "application/json",
+            "Prefer": "resolution=merge-duplicates,return=minimal"
+        };
+        const pub = buildPublicStorefrontPayload();
+        const priv = buildAdminStoreDataPayload();
+
+        const [pubResp, privResp] = await Promise.all([
+            fetch(`${sb.url}/rest/v1/public_storefront`, {
+                method: "POST",
+                headers,
+                body: JSON.stringify({ id: "main", ...pub, updated_at: stamp })
+            }),
+            fetch(`${sb.url}/rest/v1/admin_store_data`, {
+                method: "POST",
+                headers,
+                body: JSON.stringify({ id: "main", ...priv, updated_at: stamp })
+            })
+        ]);
+        if (!pubResp.ok) throw new Error(`public_storefront HTTP ${pubResp.status}`);
+        if (!privResp.ok) throw new Error(`admin_store_data HTTP ${privResp.status}`);
         cloudLastUpdatedAt = stamp;
-        if (!silent) setSbStatus(currentLanguage === "ar" ? "✓ تم تحديث بيانات المتجر على السحابة" : "✓ Store data synced to cloud");
+        cloudSyncInitialized = true;
+        if (!silent) setSbStatus(currentLanguage === "ar" ? "✓ تم تحديث بيانات المتجر على السحابة بأمان" : "✓ Store data synced securely to cloud");
         return true;
     } catch (err) {
         console.warn("Automatic cloud push failed:", err);
@@ -4981,7 +5168,9 @@ async function pushCloudSnapshot({ silent = true } = {}) {
 }
 
 function scheduleCloudPush() {
+    if (document.body.dataset.adminOnly !== "true") return;
     if (!cloudSyncInitialized || cloudSyncApplyingRemote) return;
+    if (!getSupabaseAuthSession()?.access_token) return;
     if (cloudSyncPushTimer) clearTimeout(cloudSyncPushTimer);
     cloudSyncPushTimer = setTimeout(() => pushCloudSnapshot({ silent: true }), 700);
 }
@@ -5001,38 +5190,98 @@ async function pullCloudSnapshot({ silent = false } = {}) {
             : "Set the Supabase URL and publishable/anon key in Cloud Settings or the code config first.", true);
         return false;
     }
+    const isAdminOnly = document.body.dataset.adminOnly === "true";
+    const token = isAdminOnly ? await ensureSupabaseAccessToken() : "";
     try {
-        const resp = await fetch(`${sb.url}/rest/v1/store_state?id=eq.main&select=data,updated_at`, {
-            headers: { "apikey": sb.key, "Authorization": `Bearer ${sb.key}` },
+        const pubResp = await fetch(`${sb.url}/rest/v1/public_storefront?id=eq.main&select=products,coupons,settings,updated_at`, {
+            headers: { "apikey": sb.key, "Authorization": `Bearer ${token || sb.key}` },
             cache: "no-store"
         });
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        const rows = await resp.json();
-        if (!Array.isArray(rows) || !rows.length || !rows[0].data) {
+
+        // Graceful fallback if legacy store_state exists and public_storefront isn't created yet
+        if (pubResp.status === 404) {
+            const legacyResp = await fetch(`${sb.url}/rest/v1/store_state?id=eq.main&select=data,updated_at`, {
+                headers: { "apikey": sb.key, "Authorization": `Bearer ${token || sb.key}` },
+                cache: "no-store"
+            });
+            if (!legacyResp.ok) throw new Error(`HTTP ${legacyResp.status}`);
+            const legacyRows = await legacyResp.json();
+            if (!Array.isArray(legacyRows) || !legacyRows.length || !legacyRows[0].data) return false;
+            const legacyDb = legacyRows[0].data;
+            legacyDb.settings = { ...(legacyDb.settings || {}), supabase: sb };
+            db = legacyDb;
+            if (!Array.isArray(db.products)) db.products = [];
+            if (!Array.isArray(db.orders)) db.orders = [];
+            if (!Array.isArray(db.customers)) db.customers = [];
+            if (!Array.isArray(db.coupons)) db.coupons = [];
+            (db.products || []).forEach(p => ensureProductVariantStock(p));
+            cloudSyncApplyingRemote = true;
+            try { await saveDatabase(); } finally { cloudSyncApplyingRemote = false; }
+            cloudLastUpdatedAt = legacyRows[0].updated_at || new Date().toISOString();
+            cloudSyncInitialized = true;
+            return true;
+        }
+
+        if (!pubResp.ok) throw new Error(`HTTP ${pubResp.status}`);
+        const pubRows = await pubResp.json();
+        if (!Array.isArray(pubRows) || !pubRows.length) {
             if (!silent) setSbStatus(currentLanguage === "ar" ? "لا توجد بيانات محفوظة على السحابة بعد" : "No cloud snapshot found yet.", true);
             return false;
         }
-        const remoteUpdatedAt = rows[0].updated_at || null;
-        if (cloudSyncInitialized && remoteUpdatedAt && cloudLastUpdatedAt &&
-            Date.parse(remoteUpdatedAt) <= Date.parse(cloudLastUpdatedAt)) {
+        const pubRow = pubRows[0];
+
+        let privRow = null;
+        if (isAdminOnly && token) {
+            const privResp = await fetch(`${sb.url}/rest/v1/admin_store_data?id=eq.main&select=orders,customers,private_settings,updated_at`, {
+                headers: { "apikey": sb.key, "Authorization": `Bearer ${token}` },
+                cache: "no-store"
+            });
+            if (privResp.ok) {
+                const privRows = await privResp.json();
+                if (Array.isArray(privRows) && privRows.length) privRow = privRows[0];
+            }
+        }
+
+        const pubTime = pubRow.updated_at ? Date.parse(pubRow.updated_at) : 0;
+        const privTime = privRow && privRow.updated_at ? Date.parse(privRow.updated_at) : 0;
+        const maxTime = Math.max(pubTime, privTime);
+        if (cloudSyncInitialized && maxTime && cloudLastUpdatedAt && maxTime <= Date.parse(cloudLastUpdatedAt)) {
             return true;
         }
-        const cloudDb = rows[0].data;
-        cloudDb.settings = { ...(cloudDb.settings || {}), supabase: sb };
-        db = cloudDb;
-        if (!Array.isArray(db.products)) db.products = [];
-        if (!Array.isArray(db.orders)) db.orders = [];
-        if (!Array.isArray(db.customers)) db.customers = [];
-        if (!Array.isArray(db.coupons)) db.coupons = [];
-        if (!db.settings || typeof db.settings !== "object") db.settings = {};
+
+        const privSettings = (privRow && privRow.private_settings) || {};
+        const productCosts = privSettings.productCosts || {};
+        const nextProducts = Array.isArray(pubRow.products) ? pubRow.products.map(p => ({
+            ...p,
+            ...(productCosts[p.id] !== undefined ? { cost: productCosts[p.id] } : {})
+        })) : [];
+
+        // Only replace if non-empty or already initialized in cloud
+        const mergedSettings = {
+            ...(db.settings || {}),
+            ...(pubRow.settings || {}),
+            ...(privSettings.otpWebhook !== undefined ? { otpWebhook: privSettings.otpWebhook } : {}),
+            ...(privSettings.dashboard ? { dashboard: privSettings.dashboard } : {}),
+            ...(privSettings.productDefaults ? { productDefaults: privSettings.productDefaults } : {}),
+            supabase: sb
+        };
+
+        db = {
+            products: nextProducts.length ? nextProducts : (db.products || []),
+            orders: privRow && Array.isArray(privRow.orders) ? privRow.orders : (isAdminOnly ? (db.orders || []) : []),
+            customers: privRow && Array.isArray(privRow.customers) ? privRow.customers : (isAdminOnly ? (db.customers || []) : []),
+            coupons: Array.isArray(pubRow.coupons) ? pubRow.coupons : (db.coupons || []),
+            settings: mergedSettings
+        };
         (db.products || []).forEach(p => ensureProductVariantStock(p));
+
         cloudSyncApplyingRemote = true;
         try {
             await saveDatabase();
         } finally {
             cloudSyncApplyingRemote = false;
         }
-        cloudLastUpdatedAt = remoteUpdatedAt || new Date().toISOString();
+        cloudLastUpdatedAt = maxTime ? new Date(maxTime).toISOString() : new Date().toISOString();
         cloudSyncInitialized = true;
         if (!silent) setSbStatus(currentLanguage === "ar" ? "✓ تم سحب وتحديث البيانات من السحابة!" : "✓ Cloud data pulled and synced!");
         return true;
@@ -5073,27 +5322,12 @@ if (saveSbBtn) {
 const sbPushBtn = document.getElementById("sb-push-btn");
 if (sbPushBtn) {
     sbPushBtn.addEventListener("click", async () => {
-        const sb = (db.settings && db.settings.supabase) || {};
+        const sb = getSupabaseConfig();
         if (!sb.url || !sb.key) {
             setSbStatus(currentLanguage === "ar" ? "أدخل رابط ومفتاح Supabase أولاً" : "Please enter Supabase URL & Key first.", true);
             return;
         }
-        try {
-            const resp = await fetch(`${sb.url}/rest/v1/store_state`, {
-                method: "POST",
-                headers: {
-                    "apikey": sb.key,
-                    "Authorization": `Bearer ${sb.key}`,
-                    "Content-Type": "application/json",
-                    "Prefer": "resolution=merge-duplicates"
-                },
-                body: JSON.stringify({ id: "main", data: db, updated_at: new Date().toISOString() })
-            });
-            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-            setSbStatus(currentLanguage === "ar" ? "✓ تم رفع بيانات المتجر للسحابة بنجاح!" : "✓ Store data pushed to cloud successfully!");
-        } catch (err) {
-            setSbStatus(`${currentLanguage === "ar" ? "فشل الرفع:" : "Push failed:"} ${err.message}`, true);
-        }
+        await pushCloudSnapshot({ silent: false, force: true });
     });
 }
 
@@ -6276,19 +6510,19 @@ function setHeroDraftImage(src) {
     heroDraft.image = src;
     updateHeroPreview();
 }
-document.getElementById("setting-hero-file").addEventListener("change", (e) => {
+document.getElementById("setting-hero-file")?.addEventListener("change", (e) => {
     const file = e.target.files[0];
     if (!file) return;
     readOriginalImageFile(file, dataUrl => { document.getElementById("setting-hero-url").value = ""; setHeroDraftImage(dataUrl); });
 });
-document.getElementById("setting-hero-url").addEventListener("input", (e) => setHeroDraftImage(e.target.value.trim()));
-document.getElementById("setting-hero-overlay").addEventListener("input", (e) => { heroDraft.overlay = parseInt(e.target.value, 10) || 0; updateHeroPreview(); });
-document.getElementById("save-hero-settings").addEventListener("click", () => {
+document.getElementById("setting-hero-url")?.addEventListener("input", (e) => setHeroDraftImage(e.target.value.trim()));
+document.getElementById("setting-hero-overlay")?.addEventListener("input", (e) => { heroDraft.overlay = parseInt(e.target.value, 10) || 0; updateHeroPreview(); });
+document.getElementById("save-hero-settings")?.addEventListener("click", () => {
     db.settings = { ...db.settings, heroImage: heroDraft.image, heroOverlay: heroDraft.overlay };
     saveDatabase();
     showToast(currentLanguage === "ar" ? "تم حفظ صورة الواجهة" : "Homepage banner saved.");
 });
-document.getElementById("remove-hero-image").addEventListener("click", () => {
+document.getElementById("remove-hero-image")?.addEventListener("click", () => {
     document.getElementById("setting-hero-file").value = "";
     heroDraft = { image: "", overlay: 100 };
     document.getElementById("setting-hero-url").value = "";
@@ -6298,14 +6532,14 @@ document.getElementById("remove-hero-image").addEventListener("click", () => {
     showToast(currentLanguage === "ar" ? "تم حذف صورة الواجهة" : "Homepage banner image removed.");
 });
 
-document.getElementById("db-reset-btn").addEventListener("click", () => {
+document.getElementById("db-reset-btn")?.addEventListener("click", () => {
     if (confirm(currentLanguage === "ar" ? "تحذير: سيتم مسح جميع البيانات واستعادة الوضع الافتراضي. هل تريد المتابعة؟" : "CRITICAL WARNING: Delete ALL records and restore factory defaults?")) {
         seedDatabase();
         showToast(currentLanguage === "ar" ? "تمت استعادة البيانات الافتراضية" : "Database restored to factory values.", "danger");
     }
 });
 
-document.getElementById("db-export-btn").addEventListener("click", () => {
+document.getElementById("db-export-btn")?.addEventListener("click", () => {
     const blob = new Blob([JSON.stringify(db, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const dlAnchorElem = document.createElement("a");
@@ -6316,7 +6550,7 @@ document.getElementById("db-export-btn").addEventListener("click", () => {
     showToast(currentLanguage === "ar" ? "تم تنزيل النسخة الاحتياطية" : "Database backup file downloaded.");
 });
 
-document.getElementById("db-import-file").addEventListener("change", (e) => {
+document.getElementById("db-import-file")?.addEventListener("change", (e) => {
     const fileReader = new FileReader();
     fileReader.onload = function(event) {
         try {
@@ -6717,6 +6951,7 @@ const TRANSLATIONS = {
         return_modal_sub: "Return specific quantities to stock or exchange size/color. Order total and inventory update automatically.",
         return_confirm_btn: "Apply Return / Exchange",
         staff_portal_access: "Staff Portal Access",
+        admin_email_label: "Admin Email",
         enter_passcode: "Enter Store Passcode",
         confirm_passcode: "Confirm passcode",
         clear_all_orders: "Delete All Orders",
@@ -7130,6 +7365,7 @@ const TRANSLATIONS = {
         return_modal_sub: "أرجع كميات محددة للمخزن أو استبدل المقاس/اللون، ويتم تحديث الفاتورة والمخزون تلقائياً.",
         return_confirm_btn: "تنفيذ المرتجع / الاستبدال",
         staff_portal_access: "تسجيل دخول الموظفين",
+        admin_email_label: "البريد الإلكتروني للأدمن",
         enter_passcode: "أدخل الرمز السري للمحل",
         confirm_passcode: "تأكيد الرمز",
         wa_editor_title: "رسائل الواتساب لحالات الطلب",
@@ -7223,8 +7459,8 @@ window.addEventListener("DOMContentLoaded", async () => {
     reconcileCustomerCartWithDb();
     setupFiltersSidebar();
 
-    // Restore active admin session across refreshes (expires after 30 minutes)
-    if (document.body.dataset.adminOnly === "true" || window.location.search.includes("admin")) {
+    // Restore active admin session across refreshes (only on admin-only page)
+    if (document.body.dataset.adminOnly === "true") {
         if (isAdminSessionValid()) {
             switchToPortal("admin");
             scheduleAdminSessionExpiry();
