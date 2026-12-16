@@ -1,113 +1,7 @@
 // APP.JS - CLOTHING STORE SYSTEM CORE ENGINE (UPGRADED v2.0)
 
-// 1. DATA MODELS & SEED DATA
-const MOCK_PRODUCTS = [
-    {
-        id: "prod-1",
-        title: "Classic Fitted Denim Jacket",
-        category: "Outerwear",
-        cost: 450.00,
-        price: 850.00,
-        oldPrice: 990.00,
-        stock: 16,
-        sizes: ["S", "M", "L", "XL"],
-        colors: ["Navy", "Black"],
-        sku: "JKT-DEN-01",
-        desc: "Timeless denim jacket styled in premium raw indigo wash. Tailored fit with copper buttons, side pockets, and double needle stitching.",
-        image: "indigo"
-    },
-    {
-        id: "prod-2",
-        title: "Premium Lightweight Cotton Tee",
-        category: "Tops",
-        cost: 150.00,
-        price: 350.00,
-        oldPrice: 0,
-        stock: 50,
-        sizes: ["S", "M", "L", "XL", "XXL"],
-        colors: ["White", "Black", "Navy", "Beige", "Sage"],
-        sku: "TEE-COT-02",
-        desc: "Breathable 100% organic cotton tee. Double combed fabric for extra softness and durability. Perfect for layering.",
-        image: "charcoal"
-    },
-    {
-        id: "prod-3",
-        title: "Relaxed Fit Pleated Linen Dress",
-        category: "Dresses",
-        cost: 400.00,
-        price: 950.00,
-        oldPrice: 1150.00,
-        stock: 9,
-        sizes: ["S", "M", "L"],
-        colors: ["Beige", "Sage", "Burgundy"],
-        sku: "DRS-LIN-03",
-        desc: "Elegant and breezy linen dress with refined pleated details. Features short sleeves, side slits, and a soft waist tie.",
-        image: "sand"
-    },
-    {
-        id: "prod-4",
-        title: "Tailored Smart Casual Chino Pants",
-        category: "Bottoms",
-        cost: 280.00,
-        price: 650.00,
-        oldPrice: 0,
-        stock: 18,
-        sizes: ["M", "L", "XL"],
-        colors: ["Navy", "Beige", "Black"],
-        sku: "PNT-CHI-04",
-        desc: "Stretch cotton chinos with a modern slim-tapered cut. Wrinkle-resistant finish makes them perfect from office to evening wear.",
-        image: "emerald"
-    },
-    {
-        id: "prod-5",
-        title: "Luxe Cashmere Knit Hooded Sweater",
-        category: "Outerwear",
-        cost: 650.00,
-        price: 1450.00,
-        oldPrice: 1700.00,
-        stock: 12,
-        sizes: ["S", "M", "L", "XL"],
-        colors: ["Black", "Beige", "Burgundy"],
-        sku: "HD-CSH-05",
-        desc: "Ultra-soft cashmere blend knit hoodie. High-end thermal insulation combined with lightweight comfort. Ribbed cuff detailing.",
-        image: "blush"
-    },
-    {
-        id: "prod-6",
-        title: "Classic Canvas Sneakers",
-        category: "Shoes",
-        cost: 250.00,
-        price: 550.00,
-        oldPrice: 0,
-        stock: 18,
-        sizes: ["M", "L", "XL"],
-        colors: ["White", "Black"],
-        sku: "SH-CNV-06",
-        desc: "Minimalist low-top sneakers constructed from breathable heavy canvas. Vulcanized rubber sole provides superior traction and durability.",
-        image: "charcoal"
-    },
-    {
-        id: "prod-7",
-        title: "Genuine Leather Minimalist Belt",
-        category: "Accessories",
-        cost: 120.00,
-        price: 299.00,
-        oldPrice: 0,
-        stock: 24,
-        sizes: ["S", "M", "L", "XL"],
-        colors: ["Black", "Beige"],
-        sku: "ACC-BLT-07",
-        desc: "Crafted from full-grain vegetable-tanned leather with a sleek brushed silver buckle. 35mm width, perfect for pants or jeans.",
-        image: "crimson"
-    }
-];
-
-const MOCK_CUSTOMERS = [
-    { id: "cust-1", name: "Walk-in Customer", phone: "N/A", address: "Physical Store Sale" },
-    { id: "cust-2", name: "Ahmed Salem", phone: "01012345678", address: "12 El-Nasr St, Maadi, Cairo" },
-    { id: "cust-3", name: "Sarah Connor", phone: "01198765432", address: "55 Degla St, Heliopolis, Cairo" },
-    { id: "cust-4", name: "Omar Sherif", phone: "01234567890", address: "90 Gezira St, Zamalek, Cairo" }
-];
+// 1. DATA MODELS & DEFAULTS
+const DEFAULT_WALK_IN_CUSTOMER = { id: "cust-1", name: "Walk-in Customer", phone: "N/A", address: "Physical Store Sale" };
 
 const COLOR_MAP = {
     Black: "#111827",
@@ -736,7 +630,7 @@ async function initDatabase() {
         db = loaded;
         if (!Array.isArray(db.products)) db.products = [];
         if (!Array.isArray(db.orders)) db.orders = [];
-        if (!Array.isArray(db.customers)) db.customers = [...MOCK_CUSTOMERS];
+        if (!Array.isArray(db.customers)) db.customers = [{ ...DEFAULT_WALK_IN_CUSTOMER }];
         if (!Array.isArray(db.coupons)) db.coupons = [];
         if (!db.settings || typeof db.settings !== "object") {
             db.settings = { storeName: DEFAULT_STORE_NAME, logoImage: DEFAULT_LOGO_IMAGE, currency: "ج.م", taxRate: 0, strictPhone: true, whatsappVerify: true };
@@ -755,15 +649,9 @@ async function initDatabase() {
 }
 
 function seedDatabase() {
-    db.products = MOCK_PRODUCTS.map(p => {
-        const clone = JSON.parse(JSON.stringify(p));
-        ensureProductVariantStock(clone);
-        return clone;
-    });
-    db.customers = JSON.parse(JSON.stringify(MOCK_CUSTOMERS));
-    db.coupons = [
-        { id: "cp-1", code: "WELCOME10", type: "percent", value: 10, minOrder: 300, active: true }
-    ];
+    db.products = [];
+    db.customers = [{ ...DEFAULT_WALK_IN_CUSTOMER }];
+    db.coupons = [];
     db.settings = {
         storeName: DEFAULT_STORE_NAME,
         logoImage: DEFAULT_LOGO_IMAGE,
@@ -1930,8 +1818,102 @@ function closeQvLightbox() {
     const zoomOutBtn = document.getElementById("qv-zoom-out");
     const zoomResetBtn = document.getElementById("qv-zoom-reset");
 
+    function stepQvGallery(delta) {
+        if (qvGalleryImages.length <= 1) return;
+        const nextIndex = (qvActivePhotoIndex + delta + qvGalleryImages.length) % qvGalleryImages.length;
+        renderQvGallery(nextIndex);
+        if (lightbox && lightbox.classList.contains("active")) {
+            openQvLightbox(nextIndex);
+        }
+    }
+
+    let suppressSideClick = false;
     if (side) {
+        let pointerActive = false;
+        let startX = 0;
+        let startY = 0;
+        let lastDx = 0;
+        let lastDy = 0;
+        let isHorizontalSwipe = false;
+
+        const resetDragVisual = () => {
+            const img = document.getElementById("qv-product-image");
+            if (img && img.tagName === "IMG") {
+                img.style.transition = "";
+                img.style.transform = "";
+            }
+        };
+
+        const beginSwipe = (x, y) => {
+            if (qvGalleryImages.length <= 1) return false;
+            pointerActive = true;
+            startX = x;
+            startY = y;
+            lastDx = 0;
+            lastDy = 0;
+            isHorizontalSwipe = false;
+            return true;
+        };
+
+        const moveSwipe = (x, y) => {
+            if (!pointerActive) return;
+            lastDx = x - startX;
+            lastDy = y - startY;
+            if (!isHorizontalSwipe && Math.abs(lastDx) > 8 && Math.abs(lastDx) > Math.abs(lastDy)) {
+                isHorizontalSwipe = true;
+            }
+            if (isHorizontalSwipe) {
+                const img = document.getElementById("qv-product-image");
+                if (img && img.tagName === "IMG") {
+                    const clamped = Math.max(-70, Math.min(70, lastDx * 0.45));
+                    img.style.transition = "none";
+                    img.style.transform = `translateX(${clamped}px)`;
+                }
+            }
+        };
+
+        const endSwipe = () => {
+            if (!pointerActive) return;
+            pointerActive = false;
+            resetDragVisual();
+            if (Math.abs(lastDx) >= 40 && Math.abs(lastDx) > Math.abs(lastDy)) {
+                suppressSideClick = true;
+                setTimeout(() => { suppressSideClick = false; }, 250);
+                stepQvGallery(lastDx < 0 ? 1 : -1);
+            }
+            isHorizontalSwipe = false;
+        };
+
+        side.addEventListener("touchstart", (e) => {
+            if (e.target.closest("#qv-thumbs") || e.touches.length !== 1) return;
+            beginSwipe(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+        side.addEventListener("touchmove", (e) => {
+            if (!pointerActive || e.touches.length !== 1) return;
+            moveSwipe(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+        side.addEventListener("touchend", endSwipe);
+        side.addEventListener("touchcancel", () => {
+            pointerActive = false;
+            isHorizontalSwipe = false;
+            resetDragVisual();
+        });
+
+        side.addEventListener("mousedown", (e) => {
+            if (e.button !== 0 || e.target.closest("#qv-thumbs")) return;
+            if (beginSwipe(e.clientX, e.clientY)) e.preventDefault();
+        });
+        document.addEventListener("mousemove", (e) => {
+            if (!pointerActive) return;
+            moveSwipe(e.clientX, e.clientY);
+        });
+        document.addEventListener("mouseup", endSwipe);
+
         side.addEventListener("click", (e) => {
+            if (suppressSideClick) {
+                suppressSideClick = false;
+                return;
+            }
             if (e.target.closest("#qv-thumbs")) return;
             const img = document.getElementById("qv-product-image");
             if (img && img.tagName === "IMG" && img.src) {
@@ -1958,13 +1940,25 @@ function closeQvLightbox() {
         let isDragging = false;
         let dragStartX = 0;
         let dragStartY = 0;
+        let swipeStartX = 0;
+        let swipeStartY = 0;
+        let swipeTracking = false;
 
         lightboxImg.addEventListener("dblclick", (e) => {
             e.stopPropagation();
             setQvZoom(qvZoomScale > 1 ? 1 : 2);
         });
         lightboxImg.addEventListener("mousedown", (e) => {
-            if (qvZoomScale <= 1) return;
+            if (e.button !== 0) return;
+            if (qvZoomScale <= 1) {
+                if (qvGalleryImages.length > 1) {
+                    e.preventDefault();
+                    swipeTracking = true;
+                    swipeStartX = e.clientX;
+                    swipeStartY = e.clientY;
+                }
+                return;
+            }
             e.preventDefault();
             isDragging = true;
             dragStartX = e.clientX - qvPanX;
@@ -1978,33 +1972,54 @@ function closeQvLightbox() {
             qvPanY = e.clientY - dragStartY;
             lightboxImg.style.transform = `translate(${qvPanX}px, ${qvPanY}px) scale(${qvZoomScale})`;
         });
-        document.addEventListener("mouseup", () => {
+        document.addEventListener("mouseup", (e) => {
+            if (swipeTracking) {
+                swipeTracking = false;
+                const dx = e.clientX - swipeStartX;
+                const dy = e.clientY - swipeStartY;
+                if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy)) {
+                    stepQvGallery(dx < 0 ? 1 : -1);
+                }
+            }
             if (!isDragging) return;
             isDragging = false;
             lightboxImg.style.cursor = qvZoomScale > 1 ? "grab" : "zoom-in";
             lightboxImg.style.transition = "transform 0.15s ease-out";
         });
+
+        lightboxImg.addEventListener("touchstart", (e) => {
+            if (qvZoomScale > 1 || qvGalleryImages.length <= 1 || e.touches.length !== 1) return;
+            swipeTracking = true;
+            swipeStartX = e.touches[0].clientX;
+            swipeStartY = e.touches[0].clientY;
+        }, { passive: true });
+        lightboxImg.addEventListener("touchend", (e) => {
+            if (!swipeTracking || !e.changedTouches.length) return;
+            swipeTracking = false;
+            const dx = e.changedTouches[0].clientX - swipeStartX;
+            const dy = e.changedTouches[0].clientY - swipeStartY;
+            if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy)) {
+                stepQvGallery(dx < 0 ? 1 : -1);
+            }
+        });
     }
     if (prevBtn) {
         prevBtn.addEventListener("click", (e) => {
             e.stopPropagation();
-            if (!qvGalleryImages.length) return;
-            qvActivePhotoIndex = (qvActivePhotoIndex - 1 + qvGalleryImages.length) % qvGalleryImages.length;
-            openQvLightbox(qvActivePhotoIndex);
+            stepQvGallery(-1);
         });
     }
     if (nextBtn) {
         nextBtn.addEventListener("click", (e) => {
             e.stopPropagation();
-            if (!qvGalleryImages.length) return;
-            qvActivePhotoIndex = (qvActivePhotoIndex + 1) % qvGalleryImages.length;
-            openQvLightbox(qvActivePhotoIndex);
+            stepQvGallery(1);
         });
     }
     document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape" && lightbox && lightbox.classList.contains("active")) {
-            closeQvLightbox();
-        }
+        if (!lightbox || !lightbox.classList.contains("active")) return;
+        if (e.key === "Escape") closeQvLightbox();
+        else if (e.key === "ArrowLeft") stepQvGallery(-1);
+        else if (e.key === "ArrowRight") stepQvGallery(1);
     });
 })();
 
@@ -2541,32 +2556,33 @@ function buildWhatsAppConfirmationUrl(order) {
     const storeWa = formatWhatsAppNumber(db.settings && db.settings.whatsapp);
     const storeName = (db.settings && db.settings.storeName) || DEFAULT_STORE_NAME;
     const isAr = currentLanguage === "ar";
+    const cust = (order && order.customer) || {};
     const lines = isAr ? [
         `مرحباً ${storeName}، أؤكد طلبي:`,
-        `رقم الطلب: #${order.id}`,
-        `كود التأكيد: ${order.verificationCode || ""}`,
-        `الاسم: ${order.customer.name}`,
-        `الموبايل: ${order.customer.phone}`,
-        ...(order.governorate ? [`المحافظة: ${getGovernorateLabel(order.governorate)}`] : []),
-        `العنوان: ${order.customer.address}`,
-        `طريقة الدفع: ${translatePaymentMethod(order.paymentMethod || "COD")}`,
-        ...(order.paymentRef ? [`مرجع التحويل: ${order.paymentRef}`] : []),
+        `رقم الطلب: #${(order && order.id) || ""}`,
+        ...(order && order.verificationCode ? [`كود التأكيد: ${order.verificationCode}`] : []),
+        ...(cust.name ? [`الاسم: ${cust.name}`] : []),
+        ...(cust.phone ? [`الموبايل: ${cust.phone}`] : []),
+        ...(order && order.governorate ? [`المحافظة: ${getGovernorateLabel(order.governorate)}`] : []),
+        ...(cust.address ? [`العنوان: ${cust.address}`] : []),
+        `طريقة الدفع: ${translatePaymentMethod((order && order.paymentMethod) || "COD")}`,
+        ...(order && order.paymentRef ? [`مرجع التحويل: ${order.paymentRef}`] : []),
         `المنتجات:`,
-        ...(order.items || []).map(it => `- ${it.title} (${it.color} / ${it.size}) ×${it.qty}`),
-        `الإجمالي: ${formatPrice(order.total)}`
+        ...((order && order.items) || []).map(it => `- ${it.title} (${it.color} / ${it.size}) ×${it.qty}`),
+        `الإجمالي: ${formatPrice(order && order.total)}`
     ] : [
         `Hello ${storeName}, I confirm my order:`,
-        `Order ID: #${order.id}`,
-        `Verification Code: ${order.verificationCode || ""}`,
-        `Name: ${order.customer.name}`,
-        `Phone: ${order.customer.phone}`,
-        ...(order.governorate ? [`Governorate: ${getGovernorateLabel(order.governorate)}`] : []),
-        `Address: ${order.customer.address}`,
-        `Payment Method: ${translatePaymentMethod(order.paymentMethod || "COD")}`,
-        ...(order.paymentRef ? [`Transfer Ref: ${order.paymentRef}`] : []),
+        `Order ID: #${(order && order.id) || ""}`,
+        ...(order && order.verificationCode ? [`Verification Code: ${order.verificationCode}`] : []),
+        ...(cust.name ? [`Name: ${cust.name}`] : []),
+        ...(cust.phone ? [`Phone: ${cust.phone}`] : []),
+        ...(order && order.governorate ? [`Governorate: ${getGovernorateLabel(order.governorate)}`] : []),
+        ...(cust.address ? [`Address: ${cust.address}`] : []),
+        `Payment Method: ${translatePaymentMethod((order && order.paymentMethod) || "COD")}`,
+        ...(order && order.paymentRef ? [`Transfer Ref: ${order.paymentRef}`] : []),
         `Items:`,
-        ...(order.items || []).map(it => `- ${it.title} (${it.color} / ${it.size}) x${it.qty}`),
-        `Total: ${formatPrice(order.total)}`
+        ...((order && order.items) || []).map(it => `- ${it.title} (${it.color} / ${it.size}) x${it.qty}`),
+        `Total: ${formatPrice(order && order.total)}`
     ];
     const encoded = encodeURIComponent(lines.join("\n"));
     return storeWa ? `https://api.whatsapp.com/send?phone=${storeWa}&text=${encoded}` : `https://api.whatsapp.com/send?text=${encoded}`;
@@ -2757,59 +2773,67 @@ if (trackForm) {
         const resEl = document.getElementById("track-order-results");
         if (!q || !resEl) return;
 
-        let matches = null;
-        if (document.body.dataset.adminOnly !== "true") {
-            matches = await trackCustomerOrderInCloud(q);
-        }
-        if (!Array.isArray(matches)) {
-            const qLower = q.toLowerCase();
-            matches = db.orders.filter(o =>
-                (o.id || "").toLowerCase().includes(qLower) ||
-                normalizeDigits(o.customer && o.customer.phone).includes(q)
-            );
-        }
+        resEl.innerHTML = `<p style="text-align:center; color:var(--text-muted); padding:1rem;">${currentLanguage === "ar" ? "جاري البحث..." : "Searching..."}</p>`;
 
-        if (matches.length === 0) {
-            resEl.innerHTML = `<p style="text-align:center; color:var(--text-muted); padding:1rem;">${currentLanguage === "ar" ? "لم يتم العثور على طلبات بهذا الرقم." : "No orders found matching this ID or phone."}</p>`;
-            return;
-        }
+        try {
+            let matches = null;
+            if (document.body.dataset.adminOnly !== "true") {
+                matches = await trackCustomerOrderInCloud(q);
+            }
+            if (!Array.isArray(matches)) {
+                const qLower = q.toLowerCase();
+                matches = db.orders.filter(o =>
+                    (o.id || "").toLowerCase().includes(qLower) ||
+                    normalizeDigits(o.customer && o.customer.phone).includes(q)
+                );
+            }
 
-        const isAr = currentLanguage === "ar";
-        const stages = ["Pending", "Accepted", "Prepared", "Delivered"];
-        const stageNames = isAr
-            ? { Pending: "قيد المراجعة", Accepted: "تم القبول", Prepared: "تم التجهيز", Delivered: "تم التوصيل" }
-            : { Pending: "Pending", Accepted: "Accepted", Prepared: "Prepared", Delivered: "Delivered" };
+            if (matches.length === 0) {
+                resEl.innerHTML = `<p style="text-align:center; color:var(--text-muted); padding:1rem;">${currentLanguage === "ar" ? "لم يتم العثور على طلبات بهذا الرقم." : "No orders found matching this ID or phone."}</p>`;
+                return;
+            }
 
-        resEl.innerHTML = matches.slice(0, 5).map(o => {
-            const normStatus = o.status === "Completed" ? "Delivered" : o.status;
-            const currentIdx = stages.indexOf(normStatus);
-            const stepsHtml = normStatus === "Cancelled"
-                ? `<div class="badge badge-cancelled" style="margin:0.6rem 0;">${isAr ? "تم إلغاء الطلب" : "Order Cancelled"}</div>`
-                : `<div class="track-steps">
-                    ${stages.map((st, idx) => {
-                        const cls = idx < currentIdx || (normStatus === "Delivered" && idx === 3) ? "done" : (idx === currentIdx ? "current" : "");
-                        return `<div class="track-step ${cls}">${stageNames[st]}</div>`;
-                    }).join("")}
-                   </div>`;
-            const itemsList = (o.items || []).map(it => `${escapeHtml(it.title)} (${escapeHtml(it.color)}/${escapeHtml(it.size)}) ×${it.qty}`).join("، ");
-            return `
-                <div class="track-card">
-                    <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">
-                        <strong>#${escapeHtml(o.id)}</strong>
-                        <span style="font-size:0.8rem; color:var(--text-muted);">${new Date(o.date).toLocaleDateString()}</span>
+            const isAr = currentLanguage === "ar";
+            const stages = ["Pending", "Accepted", "Prepared", "Delivered"];
+            const stageNames = isAr
+                ? { Pending: "قيد المراجعة", Accepted: "تم القبول", Prepared: "تم التجهيز", Delivered: "تم التوصيل" }
+                : { Pending: "Pending", Accepted: "Accepted", Prepared: "Prepared", Delivered: "Delivered" };
+
+            resEl.innerHTML = matches.slice(0, 5).map(o => {
+                const normStatus = o.status === "Completed" ? "Delivered" : o.status;
+                const currentIdx = stages.indexOf(normStatus);
+                const stepsHtml = normStatus === "Cancelled"
+                    ? `<div class="badge badge-cancelled" style="margin:0.6rem 0;">${isAr ? "تم إلغاء الطلب" : "Order Cancelled"}</div>`
+                    : `<div class="track-steps">
+                        ${stages.map((st, idx) => {
+                            const cls = idx < currentIdx || (normStatus === "Delivered" && idx === 3) ? "done" : (idx === currentIdx ? "current" : "");
+                            return `<div class="track-step ${cls}">${stageNames[st]}</div>`;
+                        }).join("")}
+                       </div>`;
+                const itemsList = (o.items || []).map(it => `${escapeHtml(it.title)} (${escapeHtml(it.color)}/${escapeHtml(it.size)}) ×${it.qty}`).join("، ");
+                const dateText = o.date ? new Date(o.date).toLocaleDateString() : "";
+                return `
+                    <div class="track-card">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                            <strong>#${escapeHtml(o.id)}</strong>
+                            <span style="font-size:0.8rem; color:var(--text-muted);">${escapeHtml(dateText)}</span>
+                        </div>
+                        ${stepsHtml}
+                        <div style="font-size:0.82rem; color:var(--text-secondary); margin-bottom:0.35rem;">${itemsList}</div>
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                            <div style="font-weight:700; color:var(--primary); font-size:0.92rem;">${isAr ? "الإجمالي:" : "Total:"} ${formatPrice(o.total)}</div>
+                            ${o.paymentMethod ? `<span style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(translatePaymentMethod(o.paymentMethod))}</span>` : ""}
+                        </div>
+                        ${normStatus !== "Cancelled" && !o.phoneVerified && normStatus === "Pending" ? `<a class="btn btn-primary btn-block" href="${buildWhatsAppConfirmationUrl(o)}" target="_blank" rel="noopener" style="background:#25D366; box-shadow:none; text-decoration:none; margin-top:0.65rem;">
+                            ${isAr ? "إعادة تأكيد الطلب عبر واتساب" : "Confirm Order Again via WhatsApp"}
+                        </a>` : ""}
                     </div>
-                    ${stepsHtml}
-                    <div style="font-size:0.82rem; color:var(--text-secondary); margin-bottom:0.35rem;">${itemsList}</div>
-                    <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">
-                        <div style="font-weight:700; color:var(--primary); font-size:0.92rem;">${isAr ? "الإجمالي:" : "Total:"} ${formatPrice(o.total)}</div>
-                        ${o.paymentMethod ? `<span style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(translatePaymentMethod(o.paymentMethod))}</span>` : ""}
-                    </div>
-                    ${normStatus !== "Cancelled" && !o.phoneVerified && normStatus === "Pending" ? `<a class="btn btn-primary btn-block" href="${buildWhatsAppConfirmationUrl(o)}" target="_blank" rel="noopener" style="background:#25D366; box-shadow:none; text-decoration:none; margin-top:0.65rem;">
-                        ${isAr ? "إعادة تأكيد الطلب عبر واتساب" : "Confirm Order Again via WhatsApp"}
-                    </a>` : ""}
-                </div>
-            `;
-        }).join("");
+                `;
+            }).join("");
+        } catch (err) {
+            console.error("Track order error:", err);
+            resEl.innerHTML = `<p style="text-align:center; color:var(--text-muted); padding:1rem;">${currentLanguage === "ar" ? "حدث خطأ أثناء عرض الطلب. حاول مرة أخرى." : "Error displaying order details. Please try again."}</p>`;
+        }
     });
 }
 
@@ -3896,7 +3920,7 @@ document.getElementById("pos-checkout-btn")?.addEventListener("click", () => {
     });
 
     const custId = document.getElementById("pos-customer-select").value;
-    const customer = db.customers.find(c => c.id === custId) || MOCK_CUSTOMERS[0];
+    const customer = db.customers.find(c => c.id === custId) || { ...DEFAULT_WALK_IN_CUSTOMER };
     const discount = parseFloat(document.getElementById("pos-discount").value) || 0;
     const paymentMethod = document.getElementById("pos-payment-method")?.value || "Cash";
     const fin = computeOrderFinancials(posCart, "POS", discount);
@@ -5177,9 +5201,11 @@ function scheduleCloudPush() {
 
 function startCloudPolling() {
     if (cloudSyncPollTimer) clearInterval(cloudSyncPollTimer);
+    const isAdminOnly = document.body.dataset.adminOnly === "true";
+    const intervalMs = isAdminOnly ? 15000 : 60000;
     cloudSyncPollTimer = setInterval(() => {
         if (document.visibilityState === "visible") pullCloudSnapshot({ silent: true });
-    }, 3000);
+    }, intervalMs);
 }
 
 async function pullCloudSnapshot({ silent = false } = {}) {
