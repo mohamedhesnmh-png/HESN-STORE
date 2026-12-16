@@ -632,6 +632,11 @@ body.dark-theme .card-color-dot {
     display: flex;
     align-items: center;
     justify-content: center;
+    touch-action: pan-y;
+}
+.product-card-image-area img {
+    user-select: none;
+    -webkit-user-drag: none;
 }
 body.dark-theme .product-card-image-area {
     background: #1a2232;

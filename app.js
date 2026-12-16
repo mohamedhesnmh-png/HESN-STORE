@@ -1430,7 +1430,13 @@ window.cardShowSecondImage = function(productId, show) {
 };
 
 window.cardToggleSecondImage = function(event, productId) {
-    if (event) event.stopPropagation();
+    if (event) {
+        event.stopPropagation();
+        if (event.currentTarget && event.currentTarget.dataset.suppressClick === "1") {
+            delete event.currentTarget.dataset.suppressClick;
+            return;
+        }
+    }
     const imgEl = document.getElementById(`card-img-${productId}`);
     if (!imgEl || imgEl.tagName !== "IMG") return;
     const img1 = imgEl.dataset.img1;
@@ -1444,6 +1450,94 @@ window.cardToggleSecondImage = function(event, productId) {
         imgEl.dataset.showing = "2";
     }
 };
+
+(function initCardImageSwipe() {
+    let activeArea = null;
+    let activeImg = null;
+    let startX = 0;
+    let startY = 0;
+    let lastDx = 0;
+    let lastDy = 0;
+    let isHorizontal = false;
+
+    function resetVisual() {
+        if (activeImg) {
+            activeImg.style.transition = "";
+            activeImg.style.transform = "";
+        }
+    }
+
+    function begin(target, x, y) {
+        const area = target && target.closest ? target.closest(".product-card-image-area") : null;
+        if (!area) return false;
+        const img = area.querySelector("img[data-img1][data-img2]");
+        if (!img || !img.dataset.img1 || !img.dataset.img2) return false;
+        activeArea = area;
+        activeImg = img;
+        startX = x;
+        startY = y;
+        lastDx = 0;
+        lastDy = 0;
+        isHorizontal = false;
+        return true;
+    }
+
+    function move(x, y) {
+        if (!activeArea || !activeImg) return;
+        lastDx = x - startX;
+        lastDy = y - startY;
+        if (!isHorizontal && Math.abs(lastDx) > 8 && Math.abs(lastDx) > Math.abs(lastDy)) {
+            isHorizontal = true;
+        }
+        if (isHorizontal) {
+            const clamped = Math.max(-55, Math.min(55, lastDx * 0.45));
+            activeImg.style.transition = "none";
+            activeImg.style.transform = `translateX(${clamped}px)`;
+        }
+    }
+
+    function end() {
+        if (!activeArea || !activeImg) return;
+        const area = activeArea;
+        const img = activeImg;
+        resetVisual();
+        activeArea = null;
+        activeImg = null;
+        if (Math.abs(lastDx) >= 35 && Math.abs(lastDx) > Math.abs(lastDy)) {
+            const productId = img.id.replace(/^card-img-/, "");
+            area.dataset.suppressClick = "1";
+            setTimeout(() => { delete area.dataset.suppressClick; }, 300);
+            cardToggleSecondImage(null, productId);
+        }
+        isHorizontal = false;
+    }
+
+    document.addEventListener("touchstart", (e) => {
+        if (e.touches.length !== 1) return;
+        begin(e.target, e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+    document.addEventListener("touchmove", (e) => {
+        if (!activeArea || e.touches.length !== 1) return;
+        move(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+    document.addEventListener("touchend", end);
+    document.addEventListener("touchcancel", () => {
+        resetVisual();
+        activeArea = null;
+        activeImg = null;
+        isHorizontal = false;
+    });
+
+    document.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return;
+        if (begin(e.target, e.clientX, e.clientY)) e.preventDefault();
+    });
+    document.addEventListener("mousemove", (e) => {
+        if (!activeArea) return;
+        move(e.clientX, e.clientY);
+    });
+    document.addEventListener("mouseup", end);
+})();
 
 function updateFilterTagsUI(ceiling) {
     const container = document.getElementById("active-filters-container");
@@ -2800,7 +2894,12 @@ if (trackForm) {
                 : { Pending: "Pending", Accepted: "Accepted", Prepared: "Prepared", Delivered: "Delivered" };
 
             resEl.innerHTML = matches.slice(0, 5).map(o => {
-                const normStatus = o.status === "Completed" ? "Delivered" : o.status;
+                const orderId = o.id || o.order_id || "";
+                const orderDate = o.date || o.created_at || "";
+                const paymentMethod = o.paymentMethod || o.payment_method || "";
+                const phoneVerified = o.phoneVerified !== undefined ? o.phoneVerified : Boolean(o.phone_verified);
+                const itemsArr = Array.isArray(o.items) ? o.items : [];
+                const normStatus = o.status === "Completed" ? "Delivered" : (o.status || "Pending");
                 const currentIdx = stages.indexOf(normStatus);
                 const stepsHtml = normStatus === "Cancelled"
                     ? `<div class="badge badge-cancelled" style="margin:0.6rem 0;">${isAr ? "تم إلغاء الطلب" : "Order Cancelled"}</div>`
@@ -2810,21 +2909,21 @@ if (trackForm) {
                             return `<div class="track-step ${cls}">${stageNames[st]}</div>`;
                         }).join("")}
                        </div>`;
-                const itemsList = (o.items || []).map(it => `${escapeHtml(it.title)} (${escapeHtml(it.color)}/${escapeHtml(it.size)}) ×${it.qty}`).join("، ");
-                const dateText = o.date ? new Date(o.date).toLocaleDateString() : "";
+                const itemsList = itemsArr.map(it => `${escapeHtml(it.title)} (${escapeHtml(it.color)}/${escapeHtml(it.size)}) ×${it.qty}`).join("، ");
+                const dateText = orderDate ? new Date(orderDate).toLocaleDateString() : "";
                 return `
                     <div class="track-card">
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">
-                            <strong>#${escapeHtml(o.id)}</strong>
+                            <strong>#${escapeHtml(orderId)}</strong>
                             <span style="font-size:0.8rem; color:var(--text-muted);">${escapeHtml(dateText)}</span>
                         </div>
                         ${stepsHtml}
                         <div style="font-size:0.82rem; color:var(--text-secondary); margin-bottom:0.35rem;">${itemsList}</div>
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">
                             <div style="font-weight:700; color:var(--primary); font-size:0.92rem;">${isAr ? "الإجمالي:" : "Total:"} ${formatPrice(o.total)}</div>
-                            ${o.paymentMethod ? `<span style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(translatePaymentMethod(o.paymentMethod))}</span>` : ""}
+                            ${paymentMethod ? `<span style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(translatePaymentMethod(paymentMethod))}</span>` : ""}
                         </div>
-                        ${normStatus !== "Cancelled" && !o.phoneVerified && normStatus === "Pending" ? `<a class="btn btn-primary btn-block" href="${buildWhatsAppConfirmationUrl(o)}" target="_blank" rel="noopener" style="background:#25D366; box-shadow:none; text-decoration:none; margin-top:0.65rem;">
+                        ${normStatus !== "Cancelled" && !phoneVerified && normStatus === "Pending" ? `<a class="btn btn-primary btn-block" href="${buildWhatsAppConfirmationUrl({ ...o, id: orderId, paymentMethod, items: itemsArr })}" target="_blank" rel="noopener" style="background:#25D366; box-shadow:none; text-decoration:none; margin-top:0.65rem;">
                             ${isAr ? "إعادة تأكيد الطلب عبر واتساب" : "Confirm Order Again via WhatsApp"}
                         </a>` : ""}
                     </div>
